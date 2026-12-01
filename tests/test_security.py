@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 from netopps.governance import (
@@ -24,6 +25,7 @@ from netopps.security import (
     verify_checkpoint,
     verify_package,
     verify_trust_change,
+    main as security_main,
 )
 
 
@@ -118,6 +120,8 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(3, result["artifacts_verified"])
         self.assertEqual(1, result["audit_entries_verified"])
         self.assertEqual(1, result["provenance_records_verified"])
+        with patch("sys.argv", ["netopps-security", "verify-package", "--package", str(archive)]):
+            self.assertEqual(0, security_main())
 
 
     def test_external_package_rejects_path_traversal(self):
