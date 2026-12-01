@@ -4,7 +4,7 @@
 
 NETOPPS is a practical NetOps engineering workspace for inventory validation, network-plan checks, operational runbooks, and carefully scoped connectivity checks. Its resilience-analysis workflow helps institutions model infrastructure dependencies, explore hypothetical disruption, and plan recovery. The first principle is simple: **inspect and validate before changing live infrastructure**.
 
-> Status: production candidate for the documented local CLI scope. Authorized real-network lab acceptance remains required before relying on connectivity results operationally. NETOPPS is not a live network controller.
+> Status: production candidate for the documented local inventory-validation and subnet-planning CLI scope only. Resilience analysis and institutional governance are local simulation and evidence-verification tools, not production network operations. Authorized real-network lab acceptance remains required before relying on connectivity results operationally. NETOPPS is not a live network controller.
 
 ## Why this project
 
@@ -70,7 +70,7 @@ To validate your own inventory, copy `examples/inventory.json` and update it wit
 
 ## Institutional pilot workspace
 
-Create a local evidence-linked pilot case with `netopps-pilot init`, validate artifact hashes and evidence references with `netopps-pilot validate`, and create a reproducibility package with `netopps-pilot package`. See [Institutional Pilot Workspace](docs/INSTITUTIONAL-PILOT-WORKSPACE.md). The workspace is local-only. Governance signatures protect approvals and log entries, but the product does not provide hosted storage, identity proofing, role enforcement or immutable audit storage.
+Create a local evidence-linked pilot case with `netopps-pilot init`, validate artifact hashes and evidence references with `netopps-pilot validate`, and create a reproducibility package with `netopps-pilot package`. See [Institutional Pilot Workspace](docs/INSTITUTIONAL-PILOT-WORKSPACE.md). The workspace is local-only. Governance signatures protect approvals and log entries, and the security CLI verifies role-qualified approvals. The product does not provide hosted storage, identity proofing, online revocation, host access control or immutable audit storage.
 
 ## Institutional pilot governance
 
