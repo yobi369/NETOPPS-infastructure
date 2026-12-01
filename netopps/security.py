@@ -248,14 +248,20 @@ def verify_package(package_path: Path) -> dict[str, Any]:
         if not name.startswith("provenance/") or not name.endswith(".json"):
             continue
         record = json.loads(raw)
+        if not isinstance(record, dict) or not isinstance(record.get("inputs"), list):
+            raise PilotError(f"provenance record has an invalid structure: {name}")
         if record.get("manifest_sha256") != manifest_digest:
             raise PilotError(f"provenance manifest digest mismatch: {name}")
-        for item in record.get("inputs", []):
-            artifact = next((a for a in manifest.get("artifacts", []) if a.get("id") == item.get("artifact_id")), None)
+        for item in record["inputs"]:
+            if not isinstance(item, dict):
+                raise PilotError(f"provenance input has an invalid structure: {name}")
+            artifact = next((a for a in artifacts if a.get("id") == item.get("artifact_id")), None)
             if not artifact or artifact.get("path") not in files or hashlib.sha256(files[artifact["path"]]).hexdigest() != item.get("sha256"):
                 raise PilotError(f"provenance input digest mismatch: {name}")
-        report = record.get("assessment_report", {})
-        report_artifact = next((a for a in manifest.get("artifacts", []) if a.get("id") == report.get("artifact_id")), None)
+        report = record.get("assessment_report")
+        if not isinstance(report, dict):
+            raise PilotError(f"provenance report reference has an invalid structure: {name}")
+        report_artifact = next((a for a in artifacts if a.get("id") == report.get("artifact_id")), None)
         if not report_artifact or report_artifact.get("path") not in files or hashlib.sha256(files[report_artifact["path"]]).hexdigest() != report.get("sha256"):
             raise PilotError(f"provenance report digest mismatch: {name}")
         provenance_records += 1
@@ -267,6 +273,9 @@ def verify_package(package_path: Path) -> dict[str, Any]:
         if not line.strip():
             continue
         entry = json.loads(line)
+        if (not isinstance(entry, dict) or not isinstance(entry.get("payload"), dict)
+                or not isinstance(entry.get("signature"), dict)):
+            raise PilotError(f"packaged audit entry has an invalid structure at line {line_no}")
         payload = dict(entry["payload"])
         entry_hash = payload.pop("entry_hash")
         if entry_hash != hashlib.sha256(canonical(payload)).hexdigest() or payload.get("previous_hash") != previous_hash or payload.get("sequence") != audit_entries + 1:
@@ -288,7 +297,11 @@ def verify_package(package_path: Path) -> dict[str, Any]:
     for name, raw in files.items():
         if not name.startswith("approvals/") or not name.endswith(".json"):
             continue
-        doc = json.loads(raw); payload = doc["payload"]; sig = doc["signature"]
+        doc = json.loads(raw)
+        if (not isinstance(doc, dict) or not isinstance(doc.get("payload"), dict)
+                or not isinstance(doc.get("signature"), dict)):
+            raise PilotError(f"packaged approval has an invalid structure: {name}")
+        payload = doc["payload"]; sig = doc["signature"]
         if sig.get("algorithm") != ALG:
             raise PilotError(f"unsupported packaged approval signature algorithm: {name}")
         key_record = public_keys.get(sig.get("key_fingerprint_sha256"))
