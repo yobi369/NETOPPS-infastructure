@@ -18,7 +18,6 @@ from netopps.governance import (
 )
 from netopps.pilot import init_workspace
 from netopps.security import (
-    main as security_main,
     create_checkpoint,
     revoke_reviewer,
     rotate_reviewer,
@@ -26,6 +25,7 @@ from netopps.security import (
     verify_checkpoint,
     verify_package,
     verify_trust_change,
+    main as security_main,
 )
 
 
