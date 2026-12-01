@@ -25,7 +25,7 @@ from netopps.governance import (
     trusted,
     verify_signed,
 )
-from netopps.pilot import PilotError, load_manifest, sha256_file
+from netopps.pilot import PilotError, load_manifest, sha256_file, strict_json_loads
 
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
