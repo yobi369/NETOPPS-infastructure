@@ -11,7 +11,6 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
-
 MAX_TOPOLOGY_NODES = 10_000
 MAX_TOPOLOGY_LINKS = 50_000
 MAX_TRAFFIC_DEMANDS = 10_000
