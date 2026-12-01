@@ -7,6 +7,8 @@ from typing import Any
 from netopps.topology import NetworkTopology, TopologyError
 
 _CRITICALITY = {"low": 1.0, "standard": 1.5, "high": 2.5, "mission_critical": 4.0}
+MAX_SERVICES = 5_000
+MAX_DEPENDENCIES = 20_000
 
 
 def analyze_service_dependencies(topology: NetworkTopology, document: Any,
@@ -23,6 +25,10 @@ def analyze_service_dependencies(topology: NetworkTopology, document: Any,
     raw_services, raw_dependencies = document.get("services"), document.get("dependencies")
     if not isinstance(raw_services, list) or not isinstance(raw_dependencies, list):
         raise TopologyError("service dependency services and dependencies must be arrays")
+    if len(raw_services) > MAX_SERVICES:
+        raise TopologyError(f"service dependency document exceeds the {MAX_SERVICES} service limit")
+    if len(raw_dependencies) > MAX_DEPENDENCIES:
+        raise TopologyError(f"service dependency document exceeds the {MAX_DEPENDENCIES} dependency limit")
 
     services: dict[str, dict[str, Any]] = {}
     for index, item in enumerate(raw_services):
