@@ -22,9 +22,14 @@ class DiscoveryScopeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_scope("192.168.1.3/24")
 
-    def test_rejects_duplicate_scope(self):
-        with self.assertRaisesRegex(ValueError, "duplicate"):
-            _parse_scope("192.168.1.0/30,192.168.1.0/30")
+    def test_rejects_duplicate_or_overlapping_scope(self):
+        for scope in (
+            "192.168.1.0/30,192.168.1.0/30",
+            "192.168.1.0/29,192.168.1.0/30",
+            "192.168.1.0/30,192.168.1.4/30",
+        ):
+            with self.subTest(scope=scope), self.assertRaisesRegex(ValueError, "overlapping"):
+                _parse_scope(scope)
 
     @patch("netopps.discovery.socket.create_connection")
     def test_returns_only_open_tcp_endpoints(self, connect):
@@ -44,7 +49,12 @@ class DiscoveryScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicates"):
             discover("192.168.1.0/30", ports=(22, 22))
 
-    def test_rejects_public_and_link_local_ranges(self):
+    def test_rejects_invalid_timeout(self):
+        for timeout in (0.0, 1.6, float("inf"), True):
+            with self.subTest(timeout=timeout), self.assertRaises((TypeError, ValueError)):
+                discover("192.168.1.0/30", ports=(22,), timeout=timeout)
+
+    def test_rejects_public_link_local_and_documentation_ranges(self):
         for scope in ("0.0.0.0/30", "169.254.1.0/30", "2001:db8::/126"):
             with self.subTest(scope=scope), self.assertRaises(ValueError):
                 _parse_scope(scope)
