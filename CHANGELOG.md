@@ -11,7 +11,7 @@
 
 - Candidate dependency comparisons now report unknown capacity assessments separately from numeric capacity gaps so omitted capacity inputs cannot be mistaken for a modeled improvement.
 - Added regression coverage for candidates with incomplete capacity declarations.
-- Bounded topology, traffic, scenario-pack, service-dependency, and resilience failure-scenario workloads; optimized disrupted-pair counting to linear time.
+- Bounded topology, traffic, scenario-pack, service-dependency, and resilience failure-scenario workloads; optimized disrupted-pair counting to linear time and service dependency ordering with a deterministic heap.
 
 ## Unreleased — Telecom evaluation and acquisition readiness
 
