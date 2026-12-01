@@ -5,6 +5,7 @@
 - Bounded evidence ZIP verification by entry count, individual and total uncompressed size, compression ratio, and safe path rules; encrypted entries are rejected.
 - Verified packaged artifact hashes, provenance digests, reviewer-key fingerprints, approval and audit signatures, and hash-chain continuity without extracting archive contents.
 - Added strict package metadata and signature-algorithm checks, CLI tests, and malformed-archive regression coverage.
+- Prevented trust-change receipts from overwriting the trust registry or key files and required signed checkpoints to be written outside the pilot workspace.
 - Documented institutional key custody, independent checkpoint retention, deployment acceptance, and explicit limits around identity proofing and legal authority.
 
 ## Unreleased — Resilience comparison transparency
