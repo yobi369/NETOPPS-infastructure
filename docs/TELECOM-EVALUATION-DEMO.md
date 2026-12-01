@@ -13,7 +13,7 @@ The demonstration answers four questions:
 
 ## Guided browser walkthrough
 
-A separate, static browser demonstration is published at [https://netopps.vercel.app/demo/](https://netopps.vercel.app/demo/). It lets a visitor select one of four synthetic failure scenarios and compare the illustrative baseline and candidate dependency designs. The browser page uses its own small, explicit example model; it is not wired to the Python engine, does not load the JSON files below, and must not be presented as a live NETOPPS calculation. Its purpose is to make the product's resilience questions understandable in a first meeting.
+A separate, static browser demonstration is published at [https://netopps.vercel.app/demo/](https://netopps.vercel.app/demo/). It lets a visitor select one of four synthetic failure scenarios and compare the illustrative baseline and candidate dependency designs. The browser page uses its own small, explicit example model; it is not wired to the Python engine, does not load the JSON files below, and must not be presented as a live NETOPPS calculation. Its purpose is to make the product's resilience questions understandable in a first meeting. The page now includes a clearly separated hand-off panel with the exact CLI command, links to the synthetic input files, and a direct route to the Engine Report Viewer. This keeps the illustrative interaction honest while making the real engine workflow discoverable.
 
 ## Inspect an actual engine report
 
