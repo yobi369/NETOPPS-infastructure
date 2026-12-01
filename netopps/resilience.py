@@ -272,6 +272,11 @@ def analyze_resilience(
             item.get("capacity_gap_mbps") is not None
             for item in candidate["capacity_assessment"]
         )
+        baseline_unknown_capacity = sum(item.get("capacity_gap_mbps") is None for item in capacity_gaps)
+        candidate_unknown_capacity = sum(
+            item.get("capacity_gap_mbps") is None
+            for item in candidate["capacity_assessment"]
+        )
         report["scenario_comparison"]["proposed_change_results"] = "baseline_and_candidate_dependency_models_compared"
         report["candidate_comparison"] = {
             "candidate_supplied": True,
@@ -281,6 +286,7 @@ def analyze_resilience(
                 "unavailable": before["unavailable_count"],
                 "weighted_affected_priority": round(before_impact, 6),
                 "modeled_capacity_gap_count": baseline_gaps,
+                "unknown_capacity_assessment_count": baseline_unknown_capacity,
             },
             "candidate": {
                 "available": after["available_count"],
@@ -288,6 +294,7 @@ def analyze_resilience(
                 "unavailable": after["unavailable_count"],
                 "weighted_affected_priority": round(after_impact, 6),
                 "modeled_capacity_gap_count": candidate_gaps,
+                "unknown_capacity_assessment_count": candidate_unknown_capacity,
             },
             "change": {
                 "available_services": after["available_count"] - before["available_count"],
@@ -295,6 +302,7 @@ def analyze_resilience(
                 "unavailable_services": after["unavailable_count"] - before["unavailable_count"],
                 "weighted_affected_priority": round(after_impact - before_impact, 6),
                 "modeled_capacity_gaps": candidate_gaps - baseline_gaps,
+                "unknown_capacity_assessments": candidate_unknown_capacity - baseline_unknown_capacity,
             },
             "candidate_redundancy_recommendations": candidate["redundancy_recommendations"],
             "interpretation": (
