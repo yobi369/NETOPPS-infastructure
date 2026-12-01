@@ -115,7 +115,7 @@ def revoke_reviewer(registry: Path, target_fingerprint: str, reason: str,
 
 
 def verify_trust_change(receipt: Path, registry: Path) -> dict[str, Any]:
-    doc = json.loads(receipt.read_text(encoding="utf-8"))
+    doc = strict_json_loads(receipt.read_text(encoding="utf-8"))
     actor = verify_signed(doc, registry)
     if doc["payload"].get("actor") != actor.get("reviewer_id"):
         raise PilotError("trust-change actor does not match signer")
@@ -139,7 +139,7 @@ def create_checkpoint(root: Path, registry: Path, private_key: Path, password: s
 
 def verify_checkpoint(root: Path, registry: Path, checkpoint: Path) -> dict[str, Any]:
     from netopps.governance import audit_verify
-    doc = json.loads(checkpoint.read_text(encoding="utf-8"))
+    doc = strict_json_loads(checkpoint.read_text(encoding="utf-8"))
     reviewer = verify_signed(doc, registry)
     payload = doc["payload"]
     state = audit_verify(root, registry)
@@ -154,7 +154,7 @@ def verify_checkpoint(root: Path, registry: Path, checkpoint: Path) -> dict[str,
 
 def verify_approval_policy(root: Path, registry: Path, policy_path: Path,
                            approval_paths: list[Path]) -> dict[str, Any]:
-    policy = json.loads(policy_path.read_text(encoding="utf-8"))
+    policy = strict_json_loads(policy_path.read_text(encoding="utf-8"))
     required = policy.get("required_approvals")
     allowed_roles = policy.get("allowed_roles")
     if not isinstance(required, int) or isinstance(required, bool) or required < 1:
@@ -170,7 +170,7 @@ def verify_approval_policy(root: Path, registry: Path, policy_path: Path,
         result = verify_approval(path, registry, root)
         if result["decision"] != "approved":
             continue
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = strict_json_loads(path.read_text(encoding="utf-8"))
         record, _ = trusted(registry, doc["signature"]["key_fingerprint_sha256"])
         if record["role"] not in allowed_roles:
             raise PilotError(f"reviewer role {record['role']!r} is not allowed by policy")
@@ -217,8 +217,8 @@ def verify_package(package_path: Path) -> dict[str, Any]:
         raise PilotError(f"cannot read evidence package: {exc}") from exc
     if "pilot-manifest.json" not in files or "trust/reviewers.json" not in files:
         raise PilotError("package must include pilot manifest and reviewer trust registry")
-    manifest = json.loads(files["pilot-manifest.json"])
-    registry = json.loads(files["trust/reviewers.json"])
+    manifest = strict_json_loads(files["pilot-manifest.json"])
+    registry = strict_json_loads(files["trust/reviewers.json"])
     if not isinstance(manifest, dict) or not isinstance(registry, dict):
         raise PilotError("package manifest and trust registry must be JSON objects")
     if (isinstance(manifest.get("schema_version"), bool) or manifest.get("schema_version") != 1
@@ -258,7 +258,7 @@ def verify_package(package_path: Path) -> dict[str, Any]:
     for name, raw in files.items():
         if not name.startswith("provenance/") or not name.endswith(".json"):
             continue
-        record = json.loads(raw)
+        record = strict_json_loads(raw)
         if not isinstance(record, dict) or not isinstance(record.get("inputs"), list):
             raise PilotError(f"provenance record has an invalid structure: {name}")
         if record.get("manifest_sha256") != manifest_digest:
@@ -283,7 +283,7 @@ def verify_package(package_path: Path) -> dict[str, Any]:
     for line_no, line in enumerate(audit_bytes.decode("utf-8").splitlines(), 1):
         if not line.strip():
             continue
-        entry = json.loads(line)
+        entry = strict_json_loads(line)
         if (not isinstance(entry, dict) or not isinstance(entry.get("payload"), dict)
                 or not isinstance(entry.get("signature"), dict)):
             raise PilotError(f"packaged audit entry has an invalid structure at line {line_no}")
@@ -308,7 +308,7 @@ def verify_package(package_path: Path) -> dict[str, Any]:
     for name, raw in files.items():
         if not name.startswith("approvals/") or not name.endswith(".json"):
             continue
-        doc = json.loads(raw)
+        doc = strict_json_loads(raw)
         if (not isinstance(doc, dict) or not isinstance(doc.get("payload"), dict)
                 or not isinstance(doc.get("signature"), dict)):
             raise PilotError(f"packaged approval has an invalid structure: {name}")
