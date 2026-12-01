@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import socket
 import time
@@ -35,6 +36,22 @@ def check_connectivity(
     if not devices:
         raise ValueError("inventory contains no devices to check")
     selected = devices[:limit]
+    for index, device in enumerate(selected):
+        if not isinstance(device, dict):
+            raise TypeError(f"inventory device at index {index} must be an object")
+        identifier = device.get("id")
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError(f"inventory device at index {index} must have a non-empty string id")
+        address = device.get("management_ip")
+        if not isinstance(address, str):
+            raise ValueError(f"inventory device at index {index} must have a numeric management_ip")
+        try:
+            ipaddress.ip_address(address)
+        except ValueError as exc:
+            raise ValueError(f"inventory device at index {index} must have a numeric management_ip") from exc
+        port = device.get("management_port", 22)
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError(f"inventory device at index {index} has an invalid management_port")
 
     def check(device: dict[str, Any]) -> dict[str, Any]:
         identifier = str(device["id"])
