@@ -40,6 +40,7 @@ python -m pip install .
 # Local institutional pilot case/evidence workspace
 netopps-pilot --help
 netopps-governance --help
+netopps-security --help
 ```
 
 Then run:
@@ -74,6 +75,12 @@ Create a local evidence-linked pilot case with `netopps-pilot init`, validate ar
 ## Institutional pilot governance
 
 The local `netopps-governance` CLI adds Ed25519-signed assessment approvals, a signed hash-chained activity log, reviewer trust-registry checks, baseline/candidate provenance records and reproducible evidence packages. See [Pilot Governance and Trust](docs/PILOT-GOVERNANCE-AND-TRUST.md). Private signing keys are encrypted and must remain outside Git; the trust registry must be controlled by the institution. Signatures prove key possession and document integrity, not legal identity or delegated authority. A local audit chain cannot by itself prevent truncation or wholesale replacement; retain verified head hashes independently.
+
+## Institutional security readiness
+
+The local `netopps-security` CLI adds reviewer-key rotation and revocation, signed audit-head checkpoints, multi-reviewer role-policy verification, and external evidence-package verification. Package verification checks declared artifact hashes, provenance, signatures and audit-chain integrity without extracting the archive. See [Institutional Security and Deployment Readiness](docs/INSTITUTIONAL-SECURITY-READINESS.md) and the [Institutional Deployment Acceptance](docs/INSTITUTIONAL-DEPLOYMENT-ACCEPTANCE.md) checklist.
+
+These are local verification and governance primitives, not a hosted identity platform or online certificate authority. Signatures prove possession of a registered key and integrity of signed data, not legal identity, delegated authority, truth of evidence or trusted time. Institutions remain responsible for identity checks, key custody, independent checkpoint retention, policy enforcement and formal pilot sign-off.
 
 ## Telecom evaluation demonstration
 
@@ -111,6 +118,8 @@ The versioned interchange schema is in [schemas/inventory.schema.json](schemas/i
 - `CONTRIBUTOR-LICENSE-AGREEMENT.md` — draft contributor rights agreement.
 - `docs/COMMERCIAL-LICENSE-AGREEMENT-TEMPLATE.md` — draft institutional commercial agreement.
 - `docs/COMMERCIAL-READINESS-CHECKLIST.md` — ownership, release, and customer-contract readiness gates.
+- `docs/INSTITUTIONAL-SECURITY-READINESS.md` — local reviewer trust, approval policy, audit checkpoints and evidence verification.
+- `docs/INSTITUTIONAL-DEPLOYMENT-ACCEPTANCE.md` — institutional environment controls, acceptance gates and sign-off.
 - `sales/` — institutional product overview, licensing options, proposal template, and discovery/pilot guide.
 
 ## Network digital twin (simulation-only)
