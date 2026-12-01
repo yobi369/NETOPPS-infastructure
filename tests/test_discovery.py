@@ -1,7 +1,7 @@
 """Tests for explicitly scoped network discovery."""
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from netopps.discovery import _parse_scope, discover
 
@@ -28,7 +28,7 @@ class DiscoveryScopeTests(unittest.TestCase):
 
     @patch("netopps.discovery.socket.create_connection")
     def test_returns_only_open_tcp_endpoints(self, connect):
-        connect.side_effect = [OSError("closed"), object()]
+        connect.side_effect = [OSError("closed"), MagicMock()]
         report = discover("192.168.1.0/30", ports=(22,), timeout=0.2)
         self.assertEqual(report["addresses_examined"], 2)
         self.assertEqual(report["discovered_endpoint_count"], 1)
