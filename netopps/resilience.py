@@ -118,11 +118,11 @@ def analyze_resilience(
 
     physical_diversity = []
     for (service_id, group_name), members in sorted(diversity_groups.items()):
-        member_domains = [set(edge.get("failure_domains", [])) for edge in members]
-        shared_domains: set[str] = set()
-        for index, domains in enumerate(member_domains):
-            for other in member_domains[index + 1:]:
-                shared_domains.update(domains & other)
+        domain_counts: dict[str, int] = {}
+        for edge in members:
+            for domain in set(edge.get("failure_domains", [])):
+                domain_counts[domain] = domain_counts.get(domain, 0) + 1
+        shared_domains = {domain for domain, count in domain_counts.items() if count > 1}
         evidence = [edge.get("diversity_evidence") for edge in members]
         evidence_recorded = all(
             isinstance(item, dict) and item.get("verification_status") == "independently_verified"
