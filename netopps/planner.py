@@ -5,6 +5,9 @@ from __future__ import annotations
 import ipaddress
 from typing import Any
 
+MAX_CANDIDATES = 1_000_000
+MAX_INVENTORY_NETWORKS = 10_000
+
 
 def allocate_subnets(
     inventory: dict[str, Any],
