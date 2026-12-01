@@ -25,8 +25,8 @@ from netopps.security import (
     verify_checkpoint,
     verify_package,
     verify_trust_change,
-    main as security_main,
 )
+from netopps.security import main as security_main
 
 
 class SecurityTests(unittest.TestCase):
