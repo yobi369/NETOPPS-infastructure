@@ -66,6 +66,11 @@ class SecurityTests(unittest.TestCase):
         path.write_text(content)
         self.artifacts.append({"id": ident, "role": role, "path": relative, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
 
+    def test_checkpoint_output_must_be_outside_workspace(self):
+        with self.assertRaisesRegex(ValueError, "outside the pilot workspace"):
+            create_checkpoint(self.root, self.registry, self.admin_private, "admin-passphrase-2026",
+                              self.root / "audit/activity.jsonl")
+
     def test_signed_checkpoint_detects_truncation(self):
         self.root.joinpath("audit").mkdir()
         self.root.joinpath("audit/activity.jsonl").write_text("")
@@ -96,10 +101,29 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(0, security_main())
         self.assertTrue(verify_approval(approval, self.registry, self.root)["valid"])
 
+    def test_revocation_receipt_cannot_overwrite_trust_registry(self):
+        before = self.registry.read_bytes()
+        reviewer_fp = next(fp for fp, rec in json.loads(before)["reviewers"].items()
+                           if rec["reviewer_id"] == "reviewer-01")
+        with self.assertRaisesRegex(ValueError, "must not overwrite"):
+            revoke_reviewer(self.registry, reviewer_fp, "departure", self.admin_private,
+                            "admin-passphrase-2026", self.registry)
+        self.assertEqual(before, self.registry.read_bytes())
+
     def test_last_trust_admin_cannot_be_revoked(self):
         admin_fp = next(fp for fp, rec in json.loads(self.registry.read_text())["reviewers"].items() if rec["reviewer_id"] == "admin-01")
         with self.assertRaisesRegex(ValueError, "last active trust administrator"):
             revoke_reviewer(self.registry, admin_fp, "test", self.admin_private, "admin-passphrase-2026", self.base / "admin-revoke.json")
+
+    def test_rotation_receipt_cannot_overwrite_trust_registry(self):
+        before = self.registry.read_bytes()
+        old_fp = next(fp for fp, rec in json.loads(before)["reviewers"].items()
+                      if rec["reviewer_id"] == "reviewer-01")
+        with self.assertRaisesRegex(ValueError, "must not overwrite"):
+            rotate_reviewer(self.registry, old_fp, self.reviewer_public, "reviewer-02",
+                            "Reviewer Two", "Example Institution", "Resilience Reviewer",
+                            self.admin_private, "admin-passphrase-2026", self.registry)
+        self.assertEqual(before, self.registry.read_bytes())
 
     def test_rotation_rejects_blank_reviewer_identity(self):
         with self.assertRaisesRegex(ValueError, "reviewer_id"):
