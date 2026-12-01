@@ -45,6 +45,10 @@ def _admin(registry: Path, key_path: Path, password: str):
 def rotate_reviewer(registry: Path, old_fingerprint: str, new_public_key: Path,
                     reviewer_id: str, name: str, organization: str, role: str,
                     admin_key: Path, password: str, receipt: Path) -> str:
+    for label, value in (("reviewer_id", reviewer_id), ("display_name", name),
+                         ("organization", organization), ("role", role)):
+        if not isinstance(value, str) or not value.strip() or len(value) > 200:
+            raise PilotError(f"{label} must be non-empty and at most 200 characters")
     key, admin_fp, actor = _admin(registry, admin_key, password)
     doc = load_registry(registry)
     old = doc["reviewers"].get(old_fingerprint)
@@ -144,8 +148,10 @@ def verify_approval_policy(root: Path, registry: Path, policy_path: Path,
     allowed_roles = policy.get("allowed_roles")
     if not isinstance(required, int) or isinstance(required, bool) or required < 1:
         raise PilotError("policy required_approvals must be a positive integer")
-    if not isinstance(allowed_roles, list) or not allowed_roles or any(not isinstance(r, str) for r in allowed_roles):
-        raise PilotError("policy allowed_roles must be a non-empty list")
+    if (not isinstance(allowed_roles, list) or not allowed_roles
+            or any(not isinstance(role, str) or not role.strip() or len(role) > 128 for role in allowed_roles)
+            or len(allowed_roles) != len(set(allowed_roles))):
+        raise PilotError("policy allowed_roles must be a list of unique, non-empty role names")
     from netopps.governance import verify_approval
     accepted = []
     reviewers = set()
@@ -202,10 +208,19 @@ def verify_package(package_path: Path) -> dict[str, Any]:
         raise PilotError("package must include pilot manifest and reviewer trust registry")
     manifest = json.loads(files["pilot-manifest.json"])
     registry = json.loads(files["trust/reviewers.json"])
-    if manifest.get("schema_version") != 1 or registry.get("schema_version") != 1:
+    if not isinstance(manifest, dict) or not isinstance(registry, dict):
+        raise PilotError("package manifest and trust registry must be JSON objects")
+    if (isinstance(manifest.get("schema_version"), bool) or manifest.get("schema_version") != 1
+            or isinstance(registry.get("schema_version"), bool) or registry.get("schema_version") != 1):
         raise PilotError("unsupported package or trust-registry schema")
+    artifacts = manifest.get("artifacts")
+    reviewers = registry.get("reviewers")
+    if not isinstance(artifacts, list) or not isinstance(reviewers, dict):
+        raise PilotError("package manifest artifacts and trust reviewers must have valid container types")
     checked = 0
-    for artifact in manifest.get("artifacts", []):
+    for artifact in artifacts:
+        if not isinstance(artifact, dict) or not isinstance(artifact.get("path"), str) or not isinstance(artifact.get("sha256"), str):
+            raise PilotError("package manifest contains an invalid artifact record")
         name = artifact.get("path")
         if name not in files:
             raise PilotError(f"package is missing declared artifact: {name}")
@@ -213,8 +228,13 @@ def verify_package(package_path: Path) -> dict[str, Any]:
             raise PilotError(f"artifact hash mismatch: {name}")
         checked += 1
     public_keys = {}
-    for fp, record in registry.get("reviewers", {}).items():
-        name = "trust/" + record.get("public_key", "")
+    for fp, record in reviewers.items():
+        if not isinstance(record, dict) or record.get("algorithm") != ALG:
+            raise PilotError(f"reviewer trust record has an invalid algorithm or shape: {fp}")
+        public_key_path = record.get("public_key")
+        if not isinstance(public_key_path, str):
+            raise PilotError(f"reviewer public-key path is invalid: {fp}")
+        name = "trust/" + public_key_path
         if name not in files:
             raise PilotError(f"package is missing reviewer public key: {name}")
         key = serialization.load_pem_public_key(files[name])
@@ -251,7 +271,10 @@ def verify_package(package_path: Path) -> dict[str, Any]:
         entry_hash = payload.pop("entry_hash")
         if entry_hash != hashlib.sha256(canonical(payload)).hexdigest() or payload.get("previous_hash") != previous_hash or payload.get("sequence") != audit_entries + 1:
             raise PilotError(f"packaged audit chain integrity failure at line {line_no}")
-        signer = entry["signature"]["key_fingerprint_sha256"]
+        signature = entry["signature"]
+        if signature.get("algorithm") != ALG:
+            raise PilotError(f"unsupported packaged audit signature algorithm at line {line_no}")
+        signer = signature["key_fingerprint_sha256"]
         key_record = public_keys.get(signer)
         if not key_record or key_record[1].get("status") not in {"active", "revoked"}:
             raise PilotError(f"packaged audit signer is unknown: {signer}")
@@ -266,6 +289,8 @@ def verify_package(package_path: Path) -> dict[str, Any]:
         if not name.startswith("approvals/") or not name.endswith(".json"):
             continue
         doc = json.loads(raw); payload = doc["payload"]; sig = doc["signature"]
+        if sig.get("algorithm") != ALG:
+            raise PilotError(f"unsupported packaged approval signature algorithm: {name}")
         key_record = public_keys.get(sig.get("key_fingerprint_sha256"))
         if not key_record or key_record[1].get("status") not in {"active", "revoked"}:
             raise PilotError(f"approval signer is not active in packaged trust registry: {name}")
