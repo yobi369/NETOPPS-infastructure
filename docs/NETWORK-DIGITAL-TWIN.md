@@ -59,6 +59,8 @@ Use `netopps topology-risk examples/topology.json` to calculate a transparent 0â
 - Failure simulation removes modeled nodes/links only. It does not test physical failover or convergence behavior.
 - No claim of autonomous intelligence, self-healing, or production network validation is made.
 
+Topology workloads are explicitly bounded: at most 10,000 nodes, 50,000 links, 10,000 traffic demands, and 1,000 failure scenarios per scenario pack. These are input-safety limits, not recommended operating targets; larger environments should be partitioned into justified analysis scopes.
+
 ## Next research steps
 
 1. Compare candidate network plans against baseline metrics and traffic scenarios.
