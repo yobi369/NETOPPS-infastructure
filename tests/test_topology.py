@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from netopps.services import analyze_service_dependencies
 from netopps.topology import NetworkTopology, TopologyError
 
 
@@ -53,6 +54,22 @@ class NetworkTopologyTests(unittest.TestCase):
         result = self.topology.simulate_failure(disabled_nodes={"core"})
         self.assertEqual(4, result["remaining_node_count"])
         self.assertEqual(2, result["component_count_after"])
+
+    def test_topology_input_size_is_bounded(self) -> None:
+        document = {"schema_version": 1, "nodes": [{"id": f"n-{i}"} for i in range(10_001)], "links": []}
+        with self.assertRaisesRegex(TopologyError, "10000 node limit"):
+            NetworkTopology.from_dict(document)
+
+    def test_traffic_and_failure_scenario_counts_are_bounded(self) -> None:
+        with self.assertRaisesRegex(TopologyError, "10000 demand limit"):
+            self.topology.simulate_traffic([None] * 10_001)
+        with self.assertRaisesRegex(TopologyError, "1000 scenario limit"):
+            self.topology.analyze_scenarios([None] * 1_001)
+
+    def test_service_dependency_document_size_is_bounded(self) -> None:
+        document = {"schema_version": 1, "services": [None] * 5_001, "dependencies": []}
+        with self.assertRaisesRegex(TopologyError, "5000 service limit"):
+            analyze_service_dependencies(self.topology, document)
 
     def test_rejects_duplicate_nodes(self) -> None:
         document = sample_topology()
