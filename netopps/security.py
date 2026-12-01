@@ -251,7 +251,8 @@ def verify_package(package_path: Path) -> dict[str, Any]:
             raise PilotError(f"approval report digest mismatch: {name}")
         approvals += 1
     return {"valid": True, "pilot_id": manifest.get("pilot_id"), "artifacts_verified": checked,
-            "reviewer_keys_verified": len(public_keys), "approvals_verified": approvals,\n            "provenance_records_verified": provenance_records, "audit_entries_verified": audit_entries,
+            "reviewer_keys_verified": len(public_keys), "approvals_verified": approvals,
+            "provenance_records_verified": provenance_records, "audit_entries_verified": audit_entries,
             "package_sha256": sha256_file(package_path)}
 
 
