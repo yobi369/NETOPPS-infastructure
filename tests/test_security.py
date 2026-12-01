@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from netopps.governance import keygen, register_reviewer, approve, package, verify_approval, audit_append, provenance
@@ -101,6 +102,21 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(3, result["artifacts_verified"])
         self.assertEqual(1, result["audit_entries_verified"])
         self.assertEqual(1, result["provenance_records_verified"])
+
+
+    def test_external_package_rejects_path_traversal(self):
+        archive = self.base / "unsafe-path.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("../outside.txt", "not extracted")
+        with self.assertRaisesRegex(ValueError, "unsafe paths"):
+            verify_package(archive)
+
+    def test_external_package_rejects_extreme_compression_ratio(self):
+        archive = self.base / "compression-ratio.zip"
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr("repetitive.txt", "0" * 1_000_000)
+        with self.assertRaisesRegex(ValueError, "compression-ratio limit"):
+            verify_package(archive)
 
 
 if __name__ == "__main__":
