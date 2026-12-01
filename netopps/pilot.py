@@ -28,7 +28,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise PilotError(f"JSON document contains duplicate object key: {key!r}")
+            raise PilotError(f"JSON document contains duplicate JSON key: {key!r}")
         result[key] = value
     return result
 
@@ -92,7 +92,7 @@ def load_manifest(root: Path) -> dict[str, Any]:
         if not isinstance(doc[field], list):
             raise PilotError(f"{field} must be an array")
         if len(doc[field]) > MAX_MANIFEST_RECORDS:
-            raise PilotError(f"{field} exceeds the {MAX_MANIFEST_RECORDS}-record safety limit")
+            raise PilotError(f"{field} exceeds the {MAX_MANIFEST_RECORDS:,}-record safety limit")
     return doc
 
 def validate_workspace(root: Path) -> list[str]:
