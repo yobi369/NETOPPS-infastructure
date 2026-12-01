@@ -113,6 +113,23 @@ class ResilienceTests(unittest.TestCase):
         self.assertEqual(["backup-server", "hq-core"], scenario["failed_assets"]["nodes"])
         self.assertIn("identity-platform", scenario["unavailable_services"])
 
+    def test_single_failure_scenario_count_is_bounded(self) -> None:
+        topology = NetworkTopology.from_dict({
+            "schema_version": 1,
+            "nodes": [{"id": f"node-{index}"} for index in range(501)],
+            "links": [],
+        })
+        dependencies = {
+            "schema_version": 1,
+            "services": [{"id": "service", "name": "Service"}],
+            "dependencies": [
+                {"service_id": "service", "depends_on_type": "node", "depends_on_id": f"node-{index}"}
+                for index in range(501)
+            ],
+        }
+        with self.assertRaisesRegex(TopologyError, "500 single-failure scenario limit"):
+            analyze_resilience(topology, dependencies)
+
     def test_correlated_failure_domain_count_is_bounded(self) -> None:
         document = json.loads(json.dumps(self.dependency_doc))
         target = next(edge for edge in document["dependencies"] if edge.get("depends_on_type") == "node")
