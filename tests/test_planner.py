@@ -77,7 +77,7 @@ class SubnetPlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "10,000-record"):
             allocate_subnets(inventory, "10.0.0.0/16", 24, 1)
 
-    def test_does_not_mutate_inventory(self) -> None
+    def test_does_not_mutate_inventory(self) -> None:
         inventory = {"networks": [{"id": "used", "cidr": "10.0.0.0/24"}]}
         before = {"networks": list(inventory["networks"])}
         allocate_subnets(inventory, "10.0.0.0/16", 24, 1)
