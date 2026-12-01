@@ -54,6 +54,8 @@ def load_public(path: Path) -> Ed25519PublicKey:
 
 def keygen(private_path: Path, public_path: Path, password: str) -> str:
     if len(password) < 12: raise PilotError("private-key passphrase must contain at least 12 characters")
+    if private_path.resolve() == public_path.resolve():
+        raise PilotError("private and public key paths must be different")
     if private_path.exists() or public_path.exists(): raise PilotError("refusing to overwrite existing key files")
     private_path.parent.mkdir(parents=True, exist_ok=True); public_path.parent.mkdir(parents=True, exist_ok=True)
     key = Ed25519PrivateKey.generate()
