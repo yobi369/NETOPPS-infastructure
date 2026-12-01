@@ -15,7 +15,7 @@ The current community edition is licensed under the GNU Affero General Public Li
 - [x] CLI rejects malformed JSON, duplicate JSON keys, non-UTF-8 input, excessive nesting, and inputs over 5 MiB.
 - [x] Inventory item counts and overlap report volume have explicit limits.
 - [x] DNS hostname labels are validated against the versioned schema contract.
-- [x] Subnet planner is deterministic, dry-run only, and bounded to one million candidates.
+- [x] Subnet planner is deterministic, dry-run only, and bounded to one million candidates and 10,000 inventory network records, including direct library calls.
 - [x] [CI run #247](https://github.com/yobi369/NETOPPS-infastructure/actions/runs/40635063318) passed on the merged PR head across Python 3.11, 3.12, and 3.13.
 - [x] Test coverage is measured and an 80% minimum threshold is enforced in CI.
 - [x] Deterministic randomized/property-style tests exercise subnet overlap and allocation boundaries.
