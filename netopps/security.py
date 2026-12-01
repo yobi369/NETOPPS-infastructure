@@ -15,8 +15,15 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from netopps.governance import (
-    ALG, canonical, fingerprint, load_private, load_public, load_registry,
-    signed, trusted, verify_signed,
+    ALG,
+    canonical,
+    fingerprint,
+    load_private,
+    load_public,
+    load_registry,
+    signed,
+    trusted,
+    verify_signed,
 )
 from netopps.pilot import PilotError, load_manifest, sha256_file
 
@@ -166,8 +173,8 @@ def verify_package(package_path: Path) -> dict[str, Any]:
             for entry in entries:
                 name = entry.filename
                 parts = Path(name).parts
-                if (name.startswith("/") or name.startswith("\\") or "\\" in name
-                        or ".." in parts or (parts and len(parts[0]) == 2 and parts[0][1] == ":")):
+                if (name.startswith(("/", "\\")) or "\\" in name or ".." in parts
+                        or (parts and len(parts[0]) == 2 and parts[0][1] == ":")):
                     raise PilotError("package contains unsafe paths")
                 if entry.flag_bits & 0x1:
                     raise PilotError("encrypted package entries are not supported")
