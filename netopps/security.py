@@ -156,13 +156,32 @@ def verify_package(package_path: Path) -> dict[str, Any]:
     """Verify package structure, manifest hashes and signatures without extracting files."""
     try:
         with zipfile.ZipFile(package_path) as archive:
-            names = archive.namelist()
+            entries = archive.infolist()
+            if len(entries) > 10_000:
+                raise PilotError("package contains too many entries")
+            names = [entry.filename for entry in entries]
             if len(names) != len(set(names)):
                 raise PilotError("package contains duplicate paths")
-            if any(name.startswith("/") or ".." in Path(name).parts or "\\" in name for name in names):
-                raise PilotError("package contains unsafe paths")
-            files = {name: archive.read(name) for name in names}
-    except (OSError, zipfile.BadZipFile, KeyError) as exc:
+            total_size = 0
+            for entry in entries:
+                name = entry.filename
+                parts = Path(name).parts
+                if (name.startswith("/") or name.startswith("\\") or "\\" in name
+                        or ".." in parts or (parts and len(parts[0]) == 2 and parts[0][1] == ":")):
+                    raise PilotError("package contains unsafe paths")
+                if entry.flag_bits & 0x1:
+                    raise PilotError("encrypted package entries are not supported")
+                if entry.is_dir():
+                    continue
+                if entry.file_size > 32 * 1024 * 1024:
+                    raise PilotError("package entry exceeds the 32 MiB size limit")
+                total_size += entry.file_size
+                if total_size > 128 * 1024 * 1024:
+                    raise PilotError("package exceeds the 128 MiB uncompressed size limit")
+                if entry.file_size and (entry.compress_size == 0 or entry.file_size > entry.compress_size * 200):
+                    raise PilotError("package entry exceeds the compression-ratio limit")
+            files = {entry.filename: archive.read(entry) for entry in entries if not entry.is_dir()}
+    except (OSError, zipfile.BadZipFile, KeyError, RuntimeError) as exc:
         raise PilotError(f"cannot read evidence package: {exc}") from exc
     if "pilot-manifest.json" not in files or "trust/reviewers.json" not in files:
         raise PilotError("package must include pilot manifest and reviewer trust registry")
