@@ -28,7 +28,7 @@ dependencies = ["cryptography>=50,<51"]
 test = ["coverage>=7.6,<8", "ruff>=0.11,<1", "bandit>=1.8,<2", "jsonschema>=4.23,<5", "pip-audit>=2.7,<3", "setuptools>=84.1.0", "detect-secrets>=1.5,<2"]
 
 [project.scripts]
-netopps = "netopps.__main__:main"
+netopps = "netopps.__main__:main"\nnetopps-discover = "netopps.discovery:main"
 netopps-pilot = "netopps.pilot:main"
 netopps-governance = "netopps.governance:main"
 netopps-security = "netopps.security:main"
