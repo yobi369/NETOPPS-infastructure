@@ -132,6 +132,9 @@ class SecurityTests(unittest.TestCase):
     def test_external_package_verifier(self):
         audit_append(self.root, self.registry, self.reviewer_private, "reviewer-passphrase-2026", "pilot.reviewed", {"test": True})
         provenance(self.root, "assessment-01", self.root / "provenance/assessment.json")
+        approval = self.root / "approvals/reviewer.json"
+        approve(self.root, self.registry, self.reviewer_private, "reviewer-passphrase-2026",
+                "assessment-01", "approved", approval)
         archive = self.base / "evidence.zip"
         package(self.root, archive)
         result = verify_package(archive)
@@ -139,8 +142,20 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(3, result["artifacts_verified"])
         self.assertEqual(1, result["audit_entries_verified"])
         self.assertEqual(1, result["provenance_records_verified"])
+        self.assertEqual(1, result["approvals_verified"])
         with patch("sys.argv", ["netopps-security", "verify-package", "--package", str(archive)]):
             self.assertEqual(0, security_main())
+        invalid_signature = self.base / "invalid-approval-signature.zip"
+        with zipfile.ZipFile(archive) as source, zipfile.ZipFile(invalid_signature, "w") as target:
+            for name in source.namelist():
+                data = source.read(name)
+                if name == "approvals/reviewer.json":
+                    approval_doc = json.loads(data)
+                    approval_doc["signature"]["algorithm"] = "unsupported"
+                    data = json.dumps(approval_doc).encode("utf-8")
+                target.writestr(name, data)
+        with self.assertRaisesRegex(ValueError, "unsupported packaged approval signature algorithm"):
+            verify_package(invalid_signature)
 
 
     def test_external_package_rejects_non_object_manifest(self):
