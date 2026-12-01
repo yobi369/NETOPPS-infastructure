@@ -33,6 +33,14 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _guard_output_path(output: Path, protected: tuple[Path, ...], workspace: Path | None = None) -> None:
+    target = output.resolve()
+    if any(target == path.resolve() for path in protected):
+        raise PilotError("output path must not overwrite a protected trust or key file")
+    if workspace is not None and target.is_relative_to(workspace.resolve()):
+        raise PilotError("checkpoint output must be outside the pilot workspace")
+
+
 def _admin(registry: Path, key_path: Path, password: str):
     key = load_private(key_path, password)
     fp = fingerprint(key.public_key())
@@ -45,6 +53,7 @@ def _admin(registry: Path, key_path: Path, password: str):
 def rotate_reviewer(registry: Path, old_fingerprint: str, new_public_key: Path,
                     reviewer_id: str, name: str, organization: str, role: str,
                     admin_key: Path, password: str, receipt: Path) -> str:
+    _guard_output_path(receipt, (registry, admin_key, new_public_key))
     for label, value in (("reviewer_id", reviewer_id), ("display_name", name),
                          ("organization", organization), ("role", role)):
         if not isinstance(value, str) or not value.strip() or len(value) > 200:
@@ -83,6 +92,7 @@ def rotate_reviewer(registry: Path, old_fingerprint: str, new_public_key: Path,
 
 def revoke_reviewer(registry: Path, target_fingerprint: str, reason: str,
                     admin_key: Path, password: str, receipt: Path) -> None:
+    _guard_output_path(receipt, (registry, admin_key))
     key, admin_fp, actor = _admin(registry, admin_key, password)
     if not reason.strip() or len(reason) > 500:
         raise PilotError("revocation reason must be 1-500 characters")
@@ -113,6 +123,7 @@ def verify_trust_change(receipt: Path, registry: Path) -> dict[str, Any]:
 
 
 def create_checkpoint(root: Path, registry: Path, private_key: Path, password: str, output: Path) -> str:
+    _guard_output_path(output, (registry, private_key), workspace=root)
     from netopps.governance import audit_verify
     state = audit_verify(root, registry)
     key = load_private(private_key, password)
