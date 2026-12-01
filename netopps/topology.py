@@ -11,6 +11,11 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+MAX_TOPOLOGY_NODES = 10_000
+MAX_TOPOLOGY_LINKS = 50_000
+MAX_TRAFFIC_DEMANDS = 10_000
+MAX_FAILURE_SCENARIOS = 1_000
+
 
 @dataclass(frozen=True, slots=True)
 class Node:
@@ -54,6 +59,10 @@ class NetworkTopology:
         raw_nodes, raw_links = document.get("nodes"), document.get("links")
         if not isinstance(raw_nodes, list) or not isinstance(raw_links, list):
             raise TopologyError("nodes and links must both be arrays")
+        if len(raw_nodes) > MAX_TOPOLOGY_NODES:
+            raise TopologyError(f"topology exceeds the {MAX_TOPOLOGY_NODES} node limit")
+        if len(raw_links) > MAX_TOPOLOGY_LINKS:
+            raise TopologyError(f"topology exceeds the {MAX_TOPOLOGY_LINKS} link limit")
 
         nodes: list[Node] = []
         node_ids: set[str] = set()
@@ -377,6 +386,8 @@ class NetworkTopology:
         """Route modeled traffic demands and estimate declared-link capacity pressure."""
         if not isinstance(demands, list):
             raise TopologyError("traffic demands must be an array")
+        if len(demands) > MAX_TRAFFIC_DEMANDS:
+            raise TopologyError(f"traffic demands exceed the {MAX_TRAFFIC_DEMANDS} demand limit")
         seen_ids: set[str] = set()
         loads = {link.id: 0.0 for link in self._ordered_links}
         demand_results: list[dict[str, Any]] = []
@@ -567,6 +578,8 @@ class NetworkTopology:
         """Run deterministic node, link, and site failures, optionally with traffic impact."""
         if not isinstance(scenarios, list):
             raise TopologyError("scenarios must be an array")
+        if len(scenarios) > MAX_FAILURE_SCENARIOS:
+            raise TopologyError(f"scenarios exceed the {MAX_FAILURE_SCENARIOS} scenario limit")
         seen_ids: set[str] = set()
         baseline = self.report()
         if traffic_demands is not None:
@@ -682,13 +695,19 @@ class NetworkTopology:
         after = self._components(self._adjacency(node_failures, link_failures))
         baseline_component = {node: index for index, group in enumerate(baseline) for node in group}
         after_component = {node: index for index, group in enumerate(after) for node in group}
-        disrupted_pairs = 0
         survivors = sorted(after_component)
-        for index, left in enumerate(survivors):
-            for right in survivors[index + 1:]:
-                if (baseline_component[left] == baseline_component[right]
-                        and after_component[left] != after_component[right]):
-                    disrupted_pairs += 1
+        baseline_sizes: dict[int, int] = {}
+        partition_sizes: dict[tuple[int, int], int] = {}
+        for node in survivors:
+            before_group = baseline_component[node]
+            after_group = after_component[node]
+            baseline_sizes[before_group] = baseline_sizes.get(before_group, 0) + 1
+            partition = (before_group, after_group)
+            partition_sizes[partition] = partition_sizes.get(partition, 0) + 1
+        disrupted_pairs = (
+            sum(size * (size - 1) // 2 for size in baseline_sizes.values())
+            - sum(size * (size - 1) // 2 for size in partition_sizes.values())
+        )
         return {
             "mode": "simulation-only", "failed_nodes": sorted(node_failures),
             "failed_links": sorted(link_failures), "remaining_node_count": len(after_component),

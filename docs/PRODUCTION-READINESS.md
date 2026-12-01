@@ -4,7 +4,7 @@ This document is a release checklist, not a claim that the project has passed ev
 
 ## Current release posture
 
-**Status: production candidate for the documented local CLI scope; live-network acceptance remains pending.** Inventory validation and subnet planning are local-only. The optional TCP check is read-only and opt-in, but must pass the authorized lab acceptance procedure before its results are used for operational decisions. The project is not a live network controller and has no device configuration adapters, continuous monitoring, service/API, authentication, persistence, deployment target, or independent security assessment.
+**Status: production candidate for the documented local inventory-validation and subnet-planning CLI scope only; live-network acceptance remains pending.** Inventory validation and subnet planning are local-only. The optional TCP check is read-only and opt-in, but must pass the authorized lab acceptance procedure before its results are used for operational decisions. Resilience analysis and institutional governance are local simulation and evidence-verification tools, not production network operations. NETOPPS is not a live network controller and has no device configuration adapters, continuous monitoring, hosted service/API, hosted authentication or authorization, centralized persistence, production deployment, or independent security assessment. The local pilot workspace and signed governance tools do not replace host access controls or provide hosted identity and immutable audit services.
 
 The current community edition is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later); see [LICENSE](../LICENSE) and [COMMERCIAL-LICENSING.md](../COMMERCIAL-LICENSING.md) for the separate commercial licensing path. Licensing terms are not a security or operational certification.
 
@@ -15,7 +15,7 @@ The current community edition is licensed under the GNU Affero General Public Li
 - [x] CLI rejects malformed JSON, duplicate JSON keys, non-UTF-8 input, excessive nesting, and inputs over 5 MiB.
 - [x] Inventory item counts and overlap report volume have explicit limits.
 - [x] DNS hostname labels are validated against the versioned schema contract.
-- [x] Subnet planner is deterministic, dry-run only, and bounded to one million candidates.
+- [x] Subnet planner is deterministic, dry-run only, and bounded to one million candidates and 10,000 inventory network records, including direct library calls.
 - [x] [CI run #247](https://github.com/yobi369/NETOPPS-infastructure/actions/runs/40635063318) passed on the merged PR head across Python 3.11, 3.12, and 3.13.
 - [x] Test coverage is measured and an 80% minimum threshold is enforced in CI.
 - [x] Deterministic randomized/property-style tests exercise subnet overlap and allocation boundaries.
@@ -59,7 +59,7 @@ This gate covers the optional TCP reachability command; device-specific protocol
 Not applicable to the current local CLI; complete these gates before introducing a hosted service or API.
 
 - [n/a] No hosted service or API is implemented; these requirements become mandatory if one is introduced.
-- [n/a] Authentication, authorization, secret management, and service audit events are not applicable to the current local CLI.
+- [n/a] No hosted authentication, authorization, identity proofing, centralized secret management, or service audit events are implemented. Local trust-registry checks, signed approvals, reviewer lifecycle controls, and checkpoint verification are file-based pilot governance features; they do not replace host access controls.
 - [n/a] Service health checks, metrics, alerting, backup/restore, and recovery objectives are not applicable to the current local CLI.
 - [n/a] Hosted CI/CD release approvals are not applicable; the current CI uses read-only permissions.
 - [n/a] Service load, failure-injection, recovery, and upgrade tests are not applicable until a service exists.

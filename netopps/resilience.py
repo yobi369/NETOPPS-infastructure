@@ -6,6 +6,8 @@ from typing import Any
 from netopps.services import analyze_service_dependencies
 from netopps.topology import NetworkTopology, TopologyError
 
+MAX_RESILIENCE_FAILURE_SCENARIOS = 500
+
 
 def analyze_resilience(
     topology: NetworkTopology,
@@ -31,6 +33,10 @@ def analyze_resilience(
         key = (kind, target)
         if key in scenarios:
             continue
+        if len(scenarios) >= MAX_RESILIENCE_FAILURE_SCENARIOS:
+            raise TopologyError(
+                f"resilience analysis exceeds the {MAX_RESILIENCE_FAILURE_SCENARIOS} single-failure scenario limit"
+            )
         failed = analyze_service_dependencies(
             topology, dependencies,
             failed_nodes={target} if kind == "node" else None,
@@ -75,6 +81,10 @@ def analyze_resilience(
     for edge in raw_edges:
         kind, target = edge.get("depends_on_type"), edge.get("depends_on_id")
         for domain in edge.get("failure_domains", []):
+            if domain not in domain_assets and len(domain_assets) >= MAX_RESILIENCE_FAILURE_SCENARIOS:
+                raise TopologyError(
+                    f"resilience analysis exceeds the {MAX_RESILIENCE_FAILURE_SCENARIOS} correlated failure-domain limit"
+                )
             assets = domain_assets.setdefault(domain, {"node": set(), "link": set(), "site": set()})
             if kind in assets:
                 assets[kind].add(target)
@@ -108,11 +118,11 @@ def analyze_resilience(
 
     physical_diversity = []
     for (service_id, group_name), members in sorted(diversity_groups.items()):
-        member_domains = [set(edge.get("failure_domains", [])) for edge in members]
-        shared_domains: set[str] = set()
-        for index, domains in enumerate(member_domains):
-            for other in member_domains[index + 1:]:
-                shared_domains.update(domains & other)
+        domain_counts: dict[str, int] = {}
+        for edge in members:
+            for domain in set(edge.get("failure_domains", [])):
+                domain_counts[domain] = domain_counts.get(domain, 0) + 1
+        shared_domains = {domain for domain, count in domain_counts.items() if count > 1}
         evidence = [edge.get("diversity_evidence") for edge in members]
         evidence_recorded = all(
             isinstance(item, dict) and item.get("verification_status") == "independently_verified"
@@ -272,6 +282,11 @@ def analyze_resilience(
             item.get("capacity_gap_mbps") is not None
             for item in candidate["capacity_assessment"]
         )
+        baseline_unknown_capacity = sum(item.get("capacity_gap_mbps") is None for item in capacity_gaps)
+        candidate_unknown_capacity = sum(
+            item.get("capacity_gap_mbps") is None
+            for item in candidate["capacity_assessment"]
+        )
         report["scenario_comparison"]["proposed_change_results"] = "baseline_and_candidate_dependency_models_compared"
         report["candidate_comparison"] = {
             "candidate_supplied": True,
@@ -281,6 +296,7 @@ def analyze_resilience(
                 "unavailable": before["unavailable_count"],
                 "weighted_affected_priority": round(before_impact, 6),
                 "modeled_capacity_gap_count": baseline_gaps,
+                "unknown_capacity_assessment_count": baseline_unknown_capacity,
             },
             "candidate": {
                 "available": after["available_count"],
@@ -288,6 +304,7 @@ def analyze_resilience(
                 "unavailable": after["unavailable_count"],
                 "weighted_affected_priority": round(after_impact, 6),
                 "modeled_capacity_gap_count": candidate_gaps,
+                "unknown_capacity_assessment_count": candidate_unknown_capacity,
             },
             "change": {
                 "available_services": after["available_count"] - before["available_count"],
@@ -295,6 +312,7 @@ def analyze_resilience(
                 "unavailable_services": after["unavailable_count"] - before["unavailable_count"],
                 "weighted_affected_priority": round(after_impact - before_impact, 6),
                 "modeled_capacity_gaps": candidate_gaps - baseline_gaps,
+                "unknown_capacity_assessments": candidate_unknown_capacity - baseline_unknown_capacity,
             },
             "candidate_redundancy_recommendations": candidate["redundancy_recommendations"],
             "interpretation": (

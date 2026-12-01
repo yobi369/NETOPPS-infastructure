@@ -4,7 +4,7 @@
 
 NETOPPS is a practical NetOps engineering workspace for inventory validation, network-plan checks, operational runbooks, and carefully scoped connectivity checks. Its resilience-analysis workflow helps institutions model infrastructure dependencies, explore hypothetical disruption, and plan recovery. The first principle is simple: **inspect and validate before changing live infrastructure**.
 
-> Status: production candidate for the documented local CLI scope. Authorized real-network lab acceptance remains required before relying on connectivity results operationally. NETOPPS is not a live network controller.
+> Status: production candidate for the documented local inventory-validation and subnet-planning CLI scope only. Resilience analysis and institutional governance are local simulation and evidence-verification tools, not production network operations. Authorized real-network lab acceptance remains required before relying on connectivity results operationally. NETOPPS is not a live network controller.
 
 ## Why this project
 
@@ -28,6 +28,8 @@ Network changes fail in expensive ways when inventory is inconsistent, addressin
 - Check IPv4/IPv6 CIDR syntax and detect overlapping networks.
 - Detect duplicate device identifiers, DNS hostname syntax and duplicates, duplicate management IP addresses, invalid roles, and invalid management ports.
 - Reject ambiguous duplicate JSON keys, malformed UTF-8, excessively nested JSON, and input files larger than 5 MiB. Inventory sizes and overlap findings are also bounded.
+- Subnet planning is capped at one million candidate subnets and 10,000 inventory network records, including direct library calls.
+- Direct TCP-check API calls validate numeric IP addresses and port ranges before opening sockets; hostnames are not accepted as management targets.
 - Produce deterministic machine-readable findings with documented exit codes.
 - Exercise CLI and validator behavior with automated tests.
 
@@ -40,6 +42,7 @@ python -m pip install .
 # Local institutional pilot case/evidence workspace
 netopps-pilot --help
 netopps-governance --help
+netopps-security --help
 ```
 
 Then run:
@@ -69,17 +72,27 @@ To validate your own inventory, copy `examples/inventory.json` and update it wit
 
 ## Institutional pilot workspace
 
-Create a local evidence-linked pilot case with `netopps-pilot init`, validate artifact hashes and evidence references with `netopps-pilot validate`, and create a reproducibility package with `netopps-pilot package`. See [Institutional Pilot Workspace](docs/INSTITUTIONAL-PILOT-WORKSPACE.md). The workspace is local-only. Governance signatures protect approvals and log entries, but the product does not provide hosted storage, identity proofing, role enforcement or immutable audit storage.
+Create a local evidence-linked pilot case with `netopps-pilot init`, validate artifact hashes and evidence references with `netopps-pilot validate`, and create a reproducibility package with `netopps-pilot package`. See [Institutional Pilot Workspace](docs/INSTITUTIONAL-PILOT-WORKSPACE.md). The workspace is local-only. Governance signatures protect approvals and log entries, and the security CLI verifies role-qualified approvals. The product does not provide hosted storage, identity proofing, online revocation, host access control or immutable audit storage.
 
 ## Institutional pilot governance
 
 The local `netopps-governance` CLI adds Ed25519-signed assessment approvals, a signed hash-chained activity log, reviewer trust-registry checks, baseline/candidate provenance records and reproducible evidence packages. See [Pilot Governance and Trust](docs/PILOT-GOVERNANCE-AND-TRUST.md). Private signing keys are encrypted and must remain outside Git; the trust registry must be controlled by the institution. Signatures prove key possession and document integrity, not legal identity or delegated authority. A local audit chain cannot by itself prevent truncation or wholesale replacement; retain verified head hashes independently.
 
+## Institutional security readiness
+
+The local `netopps-security` CLI adds reviewer-key rotation and revocation, signed audit-head checkpoints, multi-reviewer role-policy verification, and external evidence-package verification. Package verification checks declared artifact hashes, provenance, signatures and audit-chain integrity without extracting the archive. See [Institutional Security and Deployment Readiness](docs/INSTITUTIONAL-SECURITY-READINESS.md) and the [Institutional Deployment Acceptance](docs/INSTITUTIONAL-DEPLOYMENT-ACCEPTANCE.md) checklist.
+
+These are local verification and governance primitives, not a hosted identity platform or online certificate authority. Signatures prove possession of a registered key and integrity of signed data, not legal identity, delegated authority, truth of evidence or trusted time. Institutions remain responsible for identity checks, key custody, independent checkpoint retention, policy enforcement and formal pilot sign-off.
+
 ## Telecom evaluation demonstration
 
 A guided, browser-based telecom scenario is available at the [NETOPPS interactive demo](https://netopps.vercel.app/demo/). It lets visitors select synthetic failures and compare baseline versus candidate redundancy. This is an explanatory front-end illustration, separate from the local analysis engine; it is not a live calculation from operator data. The reproducible CLI workflow and synthetic input files are documented in the [Telecom Evaluation Demo](docs/TELECOM-EVALUATION-DEMO.md). Neither the browser scenario nor the example files represent Safaricom or any other operator's actual network.
 
-## Inspect actual engine output\n\nGenerate a machine-readable resilience report with `netopps resilience-report … --format json --output report.json`, then open the [NETOPPS Engine Report Viewer](https://netopps.vercel.app/analysis/) and select the file. The viewer reads it locally; it does not upload report data. See [Engine Report Viewer](docs/ENGINE-REPORT-VIEWER.md). This is separate from the illustrative [guided browser demo](https://netopps.vercel.app/demo/).\n\n## Inventory contract
+## Inspect actual engine output
+
+Generate a machine-readable resilience report with `netopps resilience-report … --format json --output report.json`, then open the [NETOPPS Engine Report Viewer](https://netopps.vercel.app/analysis/) and select the file. The viewer reads it locally; it does not upload report data. See [Engine Report Viewer](docs/ENGINE-REPORT-VIEWER.md). This is separate from the illustrative [guided browser demo](https://netopps.vercel.app/demo/).
+
+## Inventory contract
 
 The versioned interchange schema is in [schemas/inventory.schema.json](schemas/inventory.schema.json). The schema defines the data shape; the Python validator additionally checks semantic conditions such as overlapping networks and duplicate management addresses.
 
@@ -111,11 +124,13 @@ The versioned interchange schema is in [schemas/inventory.schema.json](schemas/i
 - `CONTRIBUTOR-LICENSE-AGREEMENT.md` — draft contributor rights agreement.
 - `docs/COMMERCIAL-LICENSE-AGREEMENT-TEMPLATE.md` — draft institutional commercial agreement.
 - `docs/COMMERCIAL-READINESS-CHECKLIST.md` — ownership, release, and customer-contract readiness gates.
+- `docs/INSTITUTIONAL-SECURITY-READINESS.md` — local reviewer trust, approval policy, audit checkpoints and evidence verification.
+- `docs/INSTITUTIONAL-DEPLOYMENT-ACCEPTANCE.md` — institutional environment controls, acceptance gates and sign-off.
 - `sales/` — institutional product overview, licensing options, proposal template, and discovery/pilot guide.
 
 ## Network digital twin (simulation-only)
 
-NETOPPS includes a deterministic graph model for operator-supplied topology scenarios. It can summarize connectivity components, identify isolated nodes, calculate lowest-latency paths, simulate hypothetical node or link failures, estimate traffic demand against declared link capacity, compare baseline and candidate topologies, and produce explainable structural-fragility scores. Optional service dependency graphs add recursive failure paths, service-state classification, and institution-level impact ranking from operator-supplied metadata. The `resilience-report` command ranks single-dependency failure domains, proposes conditional redundancy improvements, reports capacity shortfalls under modeled failures, and orders recovery priorities by declared service criticality and optional RTO/RPO objectives. It also simulates correlated failures from shared failure-domain labels and audits operator-supplied physical-diversity evidence metadata. It flags shared failure domains but does not authenticate evidence or certify physical independence. The CLI can export a self-contained, offline HTML executive briefing. The model is local-only and does not discover devices, collect telemetry, open sockets, or change infrastructure. Declared latency and capacity are scenario inputs, not live measurements. See [Network Digital Twin](docs/NETWORK-DIGITAL-TWIN.md), [Traffic Simulation](docs/TRAFFIC-SIMULATION.md), [Resilience Planning](docs/RESILIENCE-PLANNING.md), and the [Telecom Evaluation Demo](docs/TELECOM-EVALUATION-DEMO.md).
+NETOPPS includes a deterministic graph model for operator-supplied topology scenarios. It can summarize connectivity components, identify isolated nodes, calculate lowest-latency paths, simulate hypothetical node or link failures, estimate traffic demand against declared link capacity, compare baseline and candidate topologies, and produce explainable structural-fragility scores. Optional service dependency graphs add recursive failure paths, service-state classification, and institution-level impact ranking from operator-supplied metadata. The `resilience-report` command ranks single-dependency failure domains, proposes conditional redundancy improvements, reports capacity shortfalls under modeled failures, and orders recovery priorities by declared service criticality and optional RTO/RPO objectives. It also simulates correlated failures from shared failure-domain labels and audits operator-supplied physical-diversity evidence metadata. It flags shared failure domains but does not authenticate evidence or certify physical independence. The CLI can export a self-contained, offline HTML executive briefing. The model is local-only and does not discover devices, collect telemetry, open sockets, or change infrastructure. Declared latency and capacity are scenario inputs, not live measurements. Workloads are bounded to 10,000 topology nodes, 50,000 links, 10,000 traffic demands, 1,000 topology failure scenarios, 5,000 services, 20,000 dependency edges, and 500 resilience failure-domain scenarios per run. See [Network Digital Twin](docs/NETWORK-DIGITAL-TWIN.md), [Traffic Simulation](docs/TRAFFIC-SIMULATION.md), [Resilience Planning](docs/RESILIENCE-PLANNING.md), and the [Telecom Evaluation Demo](docs/TELECOM-EVALUATION-DEMO.md).
 
 ## Safety boundaries
 

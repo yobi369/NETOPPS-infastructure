@@ -1,3 +1,21 @@
+## Unreleased — Institutional security and evidence verification
+
+- Added the `netopps-security` CLI for reviewer-key rotation and revocation, signed audit-head checkpoints, role-qualified multi-reviewer approval verification, and external evidence-package verification.
+- Prevented trust administration workflows from removing the final active trust-administrator role and retained historical signature verification for revoked keys.
+- Bounded evidence ZIP verification by entry count, individual and total uncompressed size, compression ratio, and safe path rules; encrypted entries are rejected.
+- Verified packaged artifact hashes, provenance digests, reviewer-key fingerprints, approval and audit signatures, and hash-chain continuity without extracting archive contents.
+- Added strict package metadata and signature-algorithm checks, CLI tests, and malformed-archive regression coverage.
+- Prevented trust-change receipts from overwriting the trust registry or key files and required signed checkpoints to be written outside the pilot workspace.
+- Documented institutional key custody, independent checkpoint retention, deployment acceptance, and explicit limits around identity proofing and legal authority.
+
+## Unreleased — Resilience comparison transparency
+
+- Candidate dependency comparisons now report unknown capacity assessments separately from numeric capacity gaps so omitted capacity inputs cannot be mistaken for a modeled improvement.
+- Added regression coverage for candidates with incomplete capacity declarations.
+- Bounded topology, traffic, scenario-pack, service-dependency, subnet-planning, pilot-manifest, and resilience failure-scenario workloads; optimized disrupted-pair counting and shared failure-domain analysis to linear time and service dependency ordering with a deterministic heap.
+- Rejected duplicate JSON object keys across pilot manifests, trust registries, approvals, audit records, policy files, and externally verified evidence packages.
+- Validated direct TCP-check targets as numeric IP addresses with valid ports, and prevented private/public key output-path collisions.
+
 ## Unreleased — Telecom evaluation and acquisition readiness
 
 - Added a synthetic two-site telecom-style topology with illustrative mobile-data, voice-signalling and mobile-money API service classes.

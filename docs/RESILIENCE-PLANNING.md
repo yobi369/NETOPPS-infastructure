@@ -43,6 +43,8 @@ A `diversity_evidence` record can include `evidence_ref`, `evidence_type`, `veri
 
 Recovery priorities express a suggested order for restoration planning from declared criticality, dependency weight, RTO, and RPO. They do not encode staffing, spare-part availability, restoration duration, legal obligations, or business continuity plans.
 
+Service dependency inputs are bounded to 5,000 services and 20,000 dependency edges. A resilience report evaluates at most 500 distinct single-failure scenarios and 500 correlated failure-domain scenarios per run. Exceeding a limit fails explicitly rather than silently truncating analysis.
+
 ## Safety and model limits
 
 - No network I/O, discovery, telemetry ingestion, configuration change, or live failover is performed.

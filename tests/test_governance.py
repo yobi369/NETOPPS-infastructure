@@ -87,6 +87,12 @@ class GovernanceTests(unittest.TestCase):
         with self.assertRaises(PilotError):
             package(self.root, self.base / "bad-trust.zip")
 
+    def test_keygen_rejects_same_private_and_public_path(self):
+        path = self.base / "same-key.pem"
+        with self.assertRaisesRegex(PilotError, "paths must be different"):
+            keygen(path, path, "test-passphrase-2026")
+        self.assertFalse(path.exists())
+
     def test_key_files_are_not_overwritten(self):
         with self.assertRaisesRegex(PilotError,"overwrite"): keygen(self.private,self.public,"test-passphrase-2026")
 

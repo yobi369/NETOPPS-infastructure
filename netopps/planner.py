@@ -5,6 +5,9 @@ from __future__ import annotations
 import ipaddress
 from typing import Any
 
+MAX_CANDIDATES = 1_000_000
+MAX_INVENTORY_NETWORKS = 10_000
+
 
 def allocate_subnets(
     inventory: dict[str, Any],
@@ -24,8 +27,9 @@ def allocate_subnets(
         raise ValueError(f"prefix must be between {pool.prefixlen} and {pool.max_prefixlen} for pool {pool}")
     if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 256:
         raise ValueError("count must be an integer from 1 to 256")
-    if isinstance(max_candidates, bool) or not isinstance(max_candidates, int) or max_candidates < 1:
-        raise ValueError("max_candidates must be a positive integer")
+    if (isinstance(max_candidates, bool) or not isinstance(max_candidates, int)
+            or not 1 <= max_candidates <= MAX_CANDIDATES):
+        raise ValueError(f"max_candidates must be an integer from 1 to {MAX_CANDIDATES}")
 
     candidate_count = 1 << (new_prefix - pool.prefixlen)
     if candidate_count > max_candidates:
@@ -37,6 +41,8 @@ def allocate_subnets(
     raw_networks = inventory.get("networks", [])
     if not isinstance(raw_networks, list):
         raise TypeError("inventory networks must be an array")
+    if len(raw_networks) > MAX_INVENTORY_NETWORKS:
+        raise ValueError(f"inventory networks exceed the {MAX_INVENTORY_NETWORKS:,}-record planning limit")
 
     pool_start = int(pool.network_address)
     pool_end = int(pool.broadcast_address)

@@ -11,6 +11,7 @@ from netopps.pilot import (
     PilotError,
     init_workspace,
     package_workspace,
+    strict_json_loads,
     validate_workspace,
 )
 
@@ -34,6 +35,18 @@ class PilotWorkspaceTests(unittest.TestCase):
         self.artifacts.append({"id":ident,"role":role,"path":rel,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()})
     def write(self): (self.root / "pilot-manifest.json").write_text(json.dumps(self.doc))
     def test_valid_workspace(self): self.assertEqual(validate_workspace(self.root), [])
+    def test_strict_json_rejects_nested_duplicate_keys(self):
+        with self.assertRaisesRegex(PilotError, "duplicate JSON key"):
+            strict_json_loads('{"outer":{"role":"reviewer","role":"admin"}}')
+    def test_duplicate_manifest_json_key_rejected(self):
+        (self.root / "pilot-manifest.json").write_text('{"schema_version":1,"schema_version":1}')
+        with self.assertRaisesRegex(PilotError, "duplicate JSON key"):
+            validate_workspace(self.root)
+    def test_manifest_record_limit_enforced(self):
+        self.doc["evidence"] = [{}] * 10_001
+        self.write()
+        with self.assertRaisesRegex(PilotError, "10,000-record"):
+            validate_workspace(self.root)
     def test_hash_mismatch_detected(self):
         (self.root / "inputs/baseline/topology.json").write_text("changed")
         self.assertTrue(any("hash mismatch" in e for e in validate_workspace(self.root)))

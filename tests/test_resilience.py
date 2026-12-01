@@ -87,6 +87,19 @@ class ResilienceTests(unittest.TestCase):
         self.assertLess(comparison["change"]["modeled_capacity_gaps"], 0)
 
 
+    def test_candidate_comparison_preserves_unknown_capacity_as_a_separate_signal(self) -> None:
+        candidate = json.loads(json.dumps(self.dependency_doc))
+        for edge in candidate["dependencies"]:
+            if edge.get("redundancy_group") == "identity-ha":
+                edge.pop("capacity_mbps", None)
+        report = analyze_resilience(self.topology, self.dependency_doc, candidate)
+        comparison = report["candidate_comparison"]
+        self.assertGreater(
+            comparison["candidate"]["unknown_capacity_assessment_count"],
+            comparison["baseline"]["unknown_capacity_assessment_count"],
+        )
+        self.assertGreater(comparison["change"]["unknown_capacity_assessments"], 0)
+
     def test_correlated_failure_domains_combine_multiple_assets(self) -> None:
         document = json.loads(json.dumps(self.dependency_doc))
         for edge in document["dependencies"]:
@@ -99,6 +112,30 @@ class ResilienceTests(unittest.TestCase):
         )
         self.assertEqual(["backup-server", "hq-core"], scenario["failed_assets"]["nodes"])
         self.assertIn("identity-platform", scenario["unavailable_services"])
+
+    def test_single_failure_scenario_count_is_bounded(self) -> None:
+        topology = NetworkTopology.from_dict({
+            "schema_version": 1,
+            "nodes": [{"id": f"node-{index}"} for index in range(501)],
+            "links": [],
+        })
+        dependencies = {
+            "schema_version": 1,
+            "services": [{"id": "service", "name": "Service"}],
+            "dependencies": [
+                {"service_id": "service", "depends_on_type": "node", "depends_on_id": f"node-{index}"}
+                for index in range(501)
+            ],
+        }
+        with self.assertRaisesRegex(TopologyError, "500 single-failure scenario limit"):
+            analyze_resilience(topology, dependencies)
+
+    def test_correlated_failure_domain_count_is_bounded(self) -> None:
+        document = json.loads(json.dumps(self.dependency_doc))
+        target = next(edge for edge in document["dependencies"] if edge.get("depends_on_type") == "node")
+        target["failure_domains"] = [f"domain-{index}" for index in range(501)]
+        with self.assertRaisesRegex(TopologyError, "500 correlated failure-domain limit"):
+            analyze_resilience(self.topology, document)
 
     def test_diversity_report_detects_shared_domains_and_unverified_evidence(self) -> None:
         document = json.loads(json.dumps(self.dependency_doc))

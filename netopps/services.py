@@ -1,12 +1,15 @@
 """Explainable, simulation-only institutional service dependency analysis."""
 from __future__ import annotations
 
+import heapq
 import math
 from typing import Any
 
 from netopps.topology import NetworkTopology, TopologyError
 
 _CRITICALITY = {"low": 1.0, "standard": 1.5, "high": 2.5, "mission_critical": 4.0}
+MAX_SERVICES = 5_000
+MAX_DEPENDENCIES = 20_000
 
 
 def analyze_service_dependencies(topology: NetworkTopology, document: Any,
@@ -23,6 +26,10 @@ def analyze_service_dependencies(topology: NetworkTopology, document: Any,
     raw_services, raw_dependencies = document.get("services"), document.get("dependencies")
     if not isinstance(raw_services, list) or not isinstance(raw_dependencies, list):
         raise TopologyError("service dependency services and dependencies must be arrays")
+    if len(raw_services) > MAX_SERVICES:
+        raise TopologyError(f"service dependency document exceeds the {MAX_SERVICES} service limit")
+    if len(raw_dependencies) > MAX_DEPENDENCIES:
+        raise TopologyError(f"service dependency document exceeds the {MAX_DEPENDENCIES} dependency limit")
 
     services: dict[str, dict[str, Any]] = {}
     for index, item in enumerate(raw_services):
@@ -136,16 +143,16 @@ def analyze_service_dependencies(topology: NetworkTopology, document: Any,
     for owner, targets in service_edges.items():
         for target in targets:
             dependents[target].append(owner)
-    ready = sorted(key for key, count in remaining.items() if count == 0)
+    ready = [key for key, count in remaining.items() if count == 0]
+    heapq.heapify(ready)
     order: list[str] = []
     while ready:
-        current = ready.pop(0)
+        current = heapq.heappop(ready)
         order.append(current)
         for dependent in sorted(dependents[current]):
             remaining[dependent] -= 1
             if remaining[dependent] == 0:
-                ready.append(dependent)
-                ready.sort()
+                heapq.heappush(ready, dependent)
     if len(order) != len(services):
         raise TopologyError("service dependency graph contains a cycle")
 
