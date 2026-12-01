@@ -87,6 +87,19 @@ class ResilienceTests(unittest.TestCase):
         self.assertLess(comparison["change"]["modeled_capacity_gaps"], 0)
 
 
+    def test_candidate_comparison_preserves_unknown_capacity_as_a_separate_signal(self) -> None:
+        candidate = json.loads(json.dumps(self.dependency_doc))
+        for edge in candidate["dependencies"]:
+            if edge.get("redundancy_group") == "identity-ha":
+                edge.pop("capacity_mbps", None)
+        report = analyze_resilience(self.topology, self.dependency_doc, candidate)
+        comparison = report["candidate_comparison"]
+        self.assertGreater(
+            comparison["candidate"]["unknown_capacity_assessment_count"],
+            comparison["baseline"]["unknown_capacity_assessment_count"],
+        )
+        self.assertGreater(comparison["change"]["unknown_capacity_assessments"], 0)
+
     def test_correlated_failure_domains_combine_multiple_assets(self) -> None:
         document = json.loads(json.dumps(self.dependency_doc))
         for edge in document["dependencies"]:
