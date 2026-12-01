@@ -92,6 +92,16 @@ A guided, browser-based telecom scenario is available at the [NETOPPS interactiv
 
 Generate a machine-readable resilience report with `netopps resilience-report … --format json --output report.json`, then open the [NETOPPS Engine Report Viewer](https://netopps.vercel.app/analysis/) and select the file. The viewer reads it locally; it does not upload report data. See [Engine Report Viewer](docs/ENGINE-REPORT-VIEWER.md). This is separate from the illustrative [guided browser demo](https://netopps.vercel.app/demo/).
 
+## Authorized network discovery (initial capability)
+
+The optional `netopps-discover` command performs bounded TCP endpoint discovery inside explicitly supplied RFC1918/IPv6 ULA scopes. It requires `--allow-network`, limits scope to 256 addresses and eight ports, and sends no application payload or configuration commands. Results are unverified observations, not authoritative device identities. This is the first discovery primitive; protocol-aware inventory collection, continuous monitoring and device management remain subsequent milestones. See [Authorized Network Discovery](docs/NETWORK-DISCOVERY.md).
+
+Example (only on a network you are authorized to assess):
+
+```bash
+netopps-discover --scope 192.168.10.0/29 --allow-network
+```
+
 ## Inventory contract
 
 The versioned interchange schema is in [schemas/inventory.schema.json](schemas/inventory.schema.json). The schema defines the data shape; the Python validator additionally checks semantic conditions such as overlapping networks and duplicate management addresses.
