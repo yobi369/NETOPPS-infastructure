@@ -22,7 +22,6 @@ def _parse_scope(cidr: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Netwo
     if not isinstance(cidr, str) or not cidr.strip():
         raise ValueError("at least one explicit private CIDR scope is required")
     networks = []
-    seen = set()
     total = 0
     for item in cidr.split(","):
         try:
@@ -39,9 +38,8 @@ def _parse_scope(cidr: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Netwo
             allowed = (ipaddress.ip_network("fc00::/7"),)
         if not any(network.subnet_of(block) for block in allowed):
             raise ValueError(f"scope {network} is outside RFC1918/IPv6 ULA private address space")
-        if network in seen:
-            raise ValueError(f"duplicate CIDR scope: {network}")
-        seen.add(network)
+        if any(network.overlaps(existing) for existing in networks):
+            raise ValueError(f"overlapping CIDR scope: {network}")
         count = network.num_addresses
         if isinstance(network, ipaddress.IPv4Network) and network.prefixlen < 31:
             count -= 2
