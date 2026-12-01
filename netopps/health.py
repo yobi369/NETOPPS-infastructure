@@ -44,7 +44,7 @@ def check_connectivity(
             raise ValueError(f"inventory device at index {index} must have a non-empty string id")
         address = device.get("management_ip")
         if not isinstance(address, str):
-            raise ValueError(f"inventory device at index {index} must have a numeric management_ip")
+            raise TypeError(f"inventory device at index {index} must have a numeric management_ip")
         try:
             ipaddress.ip_address(address)
         except ValueError as exc:
