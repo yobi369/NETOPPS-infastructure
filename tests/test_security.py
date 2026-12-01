@@ -72,6 +72,9 @@ class SecurityTests(unittest.TestCase):
         checkpoint = self.base / "head.json"
         create_checkpoint(self.root, self.registry, self.admin_private, "admin-passphrase-2026", checkpoint)
         self.assertTrue(verify_checkpoint(self.root, self.registry, checkpoint)["valid"])
+        with patch("sys.argv", ["netopps-security", "verify-checkpoint", "--directory", str(self.root),
+                                "--registry", str(self.registry), "--checkpoint", str(checkpoint)]):
+            self.assertEqual(0, security_main())
         self.root.joinpath("audit/activity.jsonl").write_text('{"removed":true}\n')
         with self.assertRaises(ValueError):
             verify_checkpoint(self.root, self.registry, checkpoint)
@@ -88,6 +91,9 @@ class SecurityTests(unittest.TestCase):
         rotate_reviewer(self.registry, old_fp, new_public, "reviewer-02", "Reviewer Two", "Example Institution", "Resilience Reviewer", self.admin_private, "admin-passphrase-2026", receipt)
         self.assertEqual("revoked", json.loads(self.registry.read_text())["reviewers"][old_fp]["status"])
         self.assertTrue(verify_trust_change(receipt, self.registry)["valid"])
+        with patch("sys.argv", ["netopps-security", "verify-trust-change", "--registry", str(self.registry),
+                                "--receipt", str(receipt)]):
+            self.assertEqual(0, security_main())
         self.assertTrue(verify_approval(approval, self.registry, self.root)["valid"])
 
     def test_last_trust_admin_cannot_be_revoked(self):
@@ -107,6 +113,10 @@ class SecurityTests(unittest.TestCase):
         policy.write_text(json.dumps({"required_approvals": 1, "allowed_roles": ["Resilience Reviewer"]}))
         result = verify_approval_policy(self.root, self.registry, policy, [approval])
         self.assertTrue(result["valid"])
+        with patch("sys.argv", ["netopps-security", "verify-policy", "--directory", str(self.root),
+                                "--registry", str(self.registry), "--policy", str(policy),
+                                "--approvals", str(approval)]):
+            self.assertEqual(0, security_main())
         with self.assertRaisesRegex(ValueError, "threshold"):
             verify_approval_policy(self.root, self.registry, policy, [])
 
