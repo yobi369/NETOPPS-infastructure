@@ -7,6 +7,9 @@ from netopps.services import analyze_service_dependencies
 from netopps.topology import NetworkTopology, TopologyError
 
 
+MAX_RESILIENCE_FAILURE_SCENARIOS = 500
+
+
 def analyze_resilience(
     topology: NetworkTopology,
     dependencies: Any,
@@ -31,6 +34,10 @@ def analyze_resilience(
         key = (kind, target)
         if key in scenarios:
             continue
+        if len(scenarios) >= MAX_RESILIENCE_FAILURE_SCENARIOS:
+            raise TopologyError(
+                f"resilience analysis exceeds the {MAX_RESILIENCE_FAILURE_SCENARIOS} single-failure scenario limit"
+            )
         failed = analyze_service_dependencies(
             topology, dependencies,
             failed_nodes={target} if kind == "node" else None,
@@ -75,6 +82,10 @@ def analyze_resilience(
     for edge in raw_edges:
         kind, target = edge.get("depends_on_type"), edge.get("depends_on_id")
         for domain in edge.get("failure_domains", []):
+            if domain not in domain_assets and len(domain_assets) >= MAX_RESILIENCE_FAILURE_SCENARIOS:
+                raise TopologyError(
+                    f"resilience analysis exceeds the {MAX_RESILIENCE_FAILURE_SCENARIOS} correlated failure-domain limit"
+                )
             assets = domain_assets.setdefault(domain, {"node": set(), "link": set(), "site": set()})
             if kind in assets:
                 assets[kind].add(target)
