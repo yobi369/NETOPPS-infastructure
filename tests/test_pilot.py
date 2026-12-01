@@ -11,8 +11,8 @@ from netopps.pilot import (
     PilotError,
     init_workspace,
     package_workspace,
-    validate_workspace,
     strict_json_loads,
+    validate_workspace,
 )
 
 
