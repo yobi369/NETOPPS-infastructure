@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 MAX_MANIFEST_BYTES = 1024 * 1024
+MAX_MANIFEST_RECORDS = 10_000
 PILOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
 REQUIRED = {"schema_version", "pilot_id", "institution", "title", "status", "authorization", "artifacts", "evidence", "assessments"}
 STATUSES = {"draft", "authorized", "in_progress", "closed"}
@@ -21,6 +22,15 @@ EVIDENCE_STATES = {"unreviewed", "accepted", "rejected", "superseded", "unknown"
 
 class PilotError(ValueError):
     pass
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise PilotError(f"pilot manifest contains duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -50,8 +60,8 @@ def load_manifest(root: Path) -> dict[str, Any]:
     if len(raw) > MAX_MANIFEST_BYTES:
         raise PilotError("pilot manifest exceeds 1 MiB")
     try:
-        doc = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        doc = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+    except (UnicodeDecodeError, json.JSONDecodeError, PilotError) as exc:
         raise PilotError(f"pilot manifest is not valid UTF-8 JSON: {exc}") from exc
     if not isinstance(doc, dict):
         raise PilotError("pilot manifest root must be an object")
@@ -76,6 +86,8 @@ def load_manifest(root: Path) -> dict[str, Any]:
     for field in ("artifacts", "evidence", "assessments"):
         if not isinstance(doc[field], list):
             raise PilotError(f"{field} must be an array")
+        if len(doc[field]) > MAX_MANIFEST_RECORDS:
+            raise PilotError(f"{field} exceeds the {MAX_MANIFEST_RECORDS}-record safety limit")
     return doc
 
 def validate_workspace(root: Path) -> list[str]:
