@@ -42,7 +42,7 @@ def allocate_subnets(
     if not isinstance(raw_networks, list):
         raise TypeError("inventory networks must be an array")
     if len(raw_networks) > MAX_INVENTORY_NETWORKS:
-        raise ValueError(f"inventory networks exceed the {MAX_INVENTORY_NETWORKS}-record planning limit")
+        raise ValueError(f"inventory networks exceed the {MAX_INVENTORY_NETWORKS:,}-record planning limit")
 
     pool_start = int(pool.network_address)
     pool_end = int(pool.broadcast_address)
