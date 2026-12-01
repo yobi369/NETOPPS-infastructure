@@ -6,9 +6,25 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from netopps.governance import keygen, register_reviewer, approve, package, verify_approval, audit_append, provenance
+from netopps.governance import (
+    approve,
+    audit_append,
+    keygen,
+    package,
+    provenance,
+    register_reviewer,
+    verify_approval,
+)
 from netopps.pilot import init_workspace
-from netopps.security import create_checkpoint, verify_checkpoint, verify_approval_policy, verify_package, revoke_reviewer, rotate_reviewer, verify_trust_change
+from netopps.security import (
+    create_checkpoint,
+    revoke_reviewer,
+    rotate_reviewer,
+    verify_approval_policy,
+    verify_checkpoint,
+    verify_package,
+    verify_trust_change,
+)
 
 
 class SecurityTests(unittest.TestCase):
