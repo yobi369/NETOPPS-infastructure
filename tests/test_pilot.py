@@ -12,6 +12,7 @@ from netopps.pilot import (
     init_workspace,
     package_workspace,
     validate_workspace,
+    strict_json_loads,
 )
 
 
@@ -34,6 +35,9 @@ class PilotWorkspaceTests(unittest.TestCase):
         self.artifacts.append({"id":ident,"role":role,"path":rel,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()})
     def write(self): (self.root / "pilot-manifest.json").write_text(json.dumps(self.doc))
     def test_valid_workspace(self): self.assertEqual(validate_workspace(self.root), [])
+    def test_strict_json_rejects_nested_duplicate_keys(self):
+        with self.assertRaisesRegex(PilotError, "duplicate object key"):
+            strict_json_loads('{"outer":{"role":"reviewer","role":"admin"}}')
     def test_duplicate_manifest_json_key_rejected(self):
         (self.root / "pilot-manifest.json").write_text('{"schema_version":1,"schema_version":1}')
         with self.assertRaisesRegex(PilotError, "duplicate JSON key"):
