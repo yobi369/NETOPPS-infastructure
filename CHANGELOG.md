@@ -12,7 +12,9 @@
 
 - Candidate dependency comparisons now report unknown capacity assessments separately from numeric capacity gaps so omitted capacity inputs cannot be mistaken for a modeled improvement.
 - Added regression coverage for candidates with incomplete capacity declarations.
-- Bounded topology, traffic, scenario-pack, service-dependency, and resilience failure-scenario workloads; optimized disrupted-pair counting to linear time and service dependency ordering with a deterministic heap.
+- Bounded topology, traffic, scenario-pack, service-dependency, subnet-planning, pilot-manifest, and resilience failure-scenario workloads; optimized disrupted-pair counting and shared failure-domain analysis to linear time and service dependency ordering with a deterministic heap.
+- Rejected duplicate JSON object keys across pilot manifests, trust registries, approvals, audit records, policy files, and externally verified evidence packages.
+- Validated direct TCP-check targets as numeric IP addresses with valid ports, and prevented private/public key output-path collisions.
 
 ## Unreleased — Telecom evaluation and acquisition readiness
 
