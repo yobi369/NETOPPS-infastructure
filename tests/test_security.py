@@ -101,6 +101,12 @@ class SecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "last active trust administrator"):
             revoke_reviewer(self.registry, admin_fp, "test", self.admin_private, "admin-passphrase-2026", self.base / "admin-revoke.json")
 
+    def test_rotation_rejects_blank_reviewer_identity(self):
+        with self.assertRaisesRegex(ValueError, "reviewer_id"):
+            rotate_reviewer(self.registry, "unused", self.trust / "unused.pem", " ", "Name",
+                            "Organization", "Resilience Reviewer", self.admin_private,
+                            "admin-passphrase-2026", self.base / "receipt.json")
+
     def test_revocation_requires_trust_admin(self):
         fp = next(fp for fp, rec in json.loads(self.registry.read_text())["reviewers"].items() if rec["reviewer_id"] == "reviewer-01")
         with self.assertRaisesRegex(ValueError, "Trust Administrator"):
@@ -119,6 +125,9 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(0, security_main())
         with self.assertRaisesRegex(ValueError, "threshold"):
             verify_approval_policy(self.root, self.registry, policy, [])
+        policy.write_text(json.dumps({"required_approvals": 1, "allowed_roles": [" "]}))
+        with self.assertRaisesRegex(ValueError, "unique, non-empty"):
+            verify_approval_policy(self.root, self.registry, policy, [approval])
 
     def test_external_package_verifier(self):
         audit_append(self.root, self.registry, self.reviewer_private, "reviewer-passphrase-2026", "pilot.reviewed", {"test": True})
@@ -133,6 +142,14 @@ class SecurityTests(unittest.TestCase):
         with patch("sys.argv", ["netopps-security", "verify-package", "--package", str(archive)]):
             self.assertEqual(0, security_main())
 
+
+    def test_external_package_rejects_non_object_manifest(self):
+        archive = self.base / "invalid-manifest.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("pilot-manifest.json", "[]")
+            bundle.writestr("trust/reviewers.json", "{}")
+        with self.assertRaisesRegex(ValueError, "must be JSON objects"):
+            verify_package(archive)
 
     def test_external_package_rejects_path_traversal(self):
         archive = self.base / "unsafe-path.zip"
