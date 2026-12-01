@@ -25,8 +25,8 @@ from netopps.pilot import (
     load_manifest,
     safe_file,
     sha256_file,
-    validate_workspace,
     strict_json_loads,
+    validate_workspace,
 )
 
 ALG = "Ed25519"
