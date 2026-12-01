@@ -1,4 +1,5 @@
 """Read-only SNMPv3 system identity collection."""
+
 from __future__ import annotations
 
 import argparse
