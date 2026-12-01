@@ -6,7 +6,6 @@ from typing import Any
 from netopps.services import analyze_service_dependencies
 from netopps.topology import NetworkTopology, TopologyError
 
-
 MAX_RESILIENCE_FAILURE_SCENARIOS = 500
 
 
