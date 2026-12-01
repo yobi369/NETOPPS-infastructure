@@ -61,6 +61,21 @@ class ConnectivityTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "finite number"):
             check_connectivity(self.inventory, timeout=float("nan"))
 
+    def test_rejects_hostname_targets_for_direct_callers(self) -> None:
+        inventory = {"devices": [{"id": "router-01", "management_ip": "router.internal"}]}
+        with self.assertRaisesRegex(ValueError, "numeric management_ip"):
+            check_connectivity(inventory)
+
+    def test_rejects_invalid_management_ports(self) -> None:
+        for port in (0, 65536, True, "22"):
+            inventory = {"devices": [{"id": "router-01", "management_ip": "192.0.2.1", "management_port": port}]}
+            with self.subTest(port=port), self.assertRaisesRegex(ValueError, "management_port"):
+                check_connectivity(inventory)
+
+    def test_rejects_non_object_device(self) -> None:
+        with self.assertRaisesRegex(TypeError, "must be an object"):
+            check_connectivity({"devices": ["192.0.2.1"]})
+
     def test_inventory_is_not_mutated(self) -> None:
         original = {"networks": [], "devices": list(self.inventory["devices"])}
         with patch("netopps.health.socket.create_connection", return_value=Mock()):
