@@ -26,7 +26,6 @@ class DiscoveryScopeTests(unittest.TestCase):
         for scope in (
             "192.168.1.0/30,192.168.1.0/30",
             "192.168.1.0/29,192.168.1.0/30",
-            "192.168.1.0/30,192.168.1.4/30",
         ):
             with self.subTest(scope=scope), self.assertRaisesRegex(ValueError, "overlapping"):
                 _parse_scope(scope)
