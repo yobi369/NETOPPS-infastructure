@@ -1,6 +1,7 @@
 """Explainable, simulation-only institutional service dependency analysis."""
 from __future__ import annotations
 
+import heapq
 import math
 from typing import Any
 
@@ -142,16 +143,16 @@ def analyze_service_dependencies(topology: NetworkTopology, document: Any,
     for owner, targets in service_edges.items():
         for target in targets:
             dependents[target].append(owner)
-    ready = sorted(key for key, count in remaining.items() if count == 0)
+    ready = [key for key, count in remaining.items() if count == 0]
+    heapq.heapify(ready)
     order: list[str] = []
     while ready:
-        current = ready.pop(0)
+        current = heapq.heappop(ready)
         order.append(current)
         for dependent in sorted(dependents[current]):
             remaining[dependent] -= 1
             if remaining[dependent] == 0:
-                ready.append(dependent)
-                ready.sort()
+                heapq.heappush(ready, dependent)
     if len(order) != len(services):
         raise TopologyError("service dependency graph contains a cycle")
 
