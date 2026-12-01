@@ -59,6 +59,8 @@ class NetworkTopologyTests(unittest.TestCase):
         document = {"schema_version": 1, "nodes": [{"id": f"n-{i}"} for i in range(10_001)], "links": []}
         with self.assertRaisesRegex(TopologyError, "10000 node limit"):
             NetworkTopology.from_dict(document)
+        with self.assertRaisesRegex(TopologyError, "50000 link limit"):
+            NetworkTopology.from_dict({"schema_version": 1, "nodes": [], "links": [None] * 50_001})
 
     def test_traffic_and_failure_scenario_counts_are_bounded(self) -> None:
         with self.assertRaisesRegex(TopologyError, "10000 demand limit"):
@@ -70,6 +72,12 @@ class NetworkTopologyTests(unittest.TestCase):
         document = {"schema_version": 1, "services": [None] * 5_001, "dependencies": []}
         with self.assertRaisesRegex(TopologyError, "5000 service limit"):
             analyze_service_dependencies(self.topology, document)
+        dependency_document = {
+            "schema_version": 1, "services": [{"id": "svc", "name": "Service"}],
+            "dependencies": [None] * 20_001,
+        }
+        with self.assertRaisesRegex(TopologyError, "20000 dependency limit"):
+            analyze_service_dependencies(self.topology, dependency_document)
 
     def test_rejects_duplicate_nodes(self) -> None:
         document = sample_topology()
