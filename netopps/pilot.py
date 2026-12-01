@@ -28,9 +28,14 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise PilotError(f"pilot manifest contains duplicate JSON key: {key!r}")
+            raise PilotError(f"JSON document contains duplicate object key: {key!r}")
         result[key] = value
     return result
+
+
+def strict_json_loads(value: str | bytes) -> Any:
+    """Parse JSON while rejecting duplicate keys at every object depth."""
+    return json.loads(value, object_pairs_hook=_unique_object)
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -60,7 +65,7 @@ def load_manifest(root: Path) -> dict[str, Any]:
     if len(raw) > MAX_MANIFEST_BYTES:
         raise PilotError("pilot manifest exceeds 1 MiB")
     try:
-        doc = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+        doc = strict_json_loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, PilotError) as exc:
         raise PilotError(f"pilot manifest is not valid UTF-8 JSON: {exc}") from exc
     if not isinstance(doc, dict):
