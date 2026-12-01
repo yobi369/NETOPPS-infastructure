@@ -26,6 +26,7 @@ from netopps.pilot import (
     safe_file,
     sha256_file,
     validate_workspace,
+    strict_json_loads,
 )
 
 ALG = "Ed25519"
@@ -63,7 +64,7 @@ def keygen(private_path: Path, public_path: Path, password: str) -> str:
     return fingerprint(key.public_key())
 
 def load_registry(path: Path) -> dict[str, Any]:
-    try: doc = json.loads(path.read_text(encoding="utf-8"))
+    try: doc = strict_json_loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc: raise PilotError(f"cannot read reviewer registry: {exc}") from exc
     if not isinstance(doc, dict) or doc.get("schema_version") != REGISTRY_VERSION or not isinstance(doc.get("reviewers"), dict):
         raise PilotError("trust registry must contain schema_version 1 and a reviewers object")
@@ -117,7 +118,7 @@ def approve(root: Path, registry: Path, private_path: Path, password: str, asses
     output.parent.mkdir(parents=True,exist_ok=True); output.write_text(json.dumps(signed(payload,key,fp),indent=2,sort_keys=True)+"\n",encoding="utf-8")
 
 def verify_approval(path: Path, registry: Path, root: Path|None=None) -> dict[str,Any]:
-    try: doc=json.loads(path.read_text(encoding="utf-8"))
+    try: doc=strict_json_loads(path.read_text(encoding="utf-8"))
     except (OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: raise PilotError(f"cannot read approval: {exc}") from exc
     reviewer=verify_signed(doc,registry); payload=doc["payload"]
     if payload.get("reviewer",{}).get("reviewer_id")!=reviewer.get("reviewer_id"): raise PilotError("signed reviewer identity differs from trust registry")
@@ -134,7 +135,7 @@ def audit_verify(root: Path, registry: Path) -> dict[str,Any]:
     try:
         for line_no,line in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
             if not line.strip(): continue
-            doc=json.loads(line); payload=dict(doc["payload"]); entry_hash=payload.pop("entry_hash")
+            doc=strict_json_loads(line); payload=dict(doc["payload"]); entry_hash=payload.pop("entry_hash")
             if entry_hash!=hashlib.sha256(canonical(payload)).hexdigest() or payload.get("previous_hash")!=prev or payload.get("sequence")!=count+1: raise PilotError(f"audit chain integrity failure at line {line_no}")
             doc["payload"]={**payload,"entry_hash":entry_hash}; reviewer=verify_signed(doc,registry)
             if doc["payload"].get("actor",{}).get("reviewer_id")!=reviewer.get("reviewer_id"): raise PilotError(f"audit actor mismatch at line {line_no}")
@@ -225,7 +226,7 @@ def main() -> int:
             password=getpass.getpass("Private-key passphrase: "); approve(args.directory,args.registry,args.private_key,password,args.assessment_id,args.decision,args.output); print(f"Signed approval written: {args.output}")
         elif args.command=="verify-approval": print(json.dumps(verify_approval(args.approval,args.registry,args.directory),indent=2))
         elif args.command=="audit-append":
-            password=getpass.getpass("Private-key passphrase: "); details=json.loads(args.details)
+            password=getpass.getpass("Private-key passphrase: "); details=strict_json_loads(args.details)
             if not isinstance(details,dict): raise PilotError("--details must be a JSON object")
             print(json.dumps({"entry_hash":audit_append(args.directory,args.registry,args.private_key,password,args.event_type,details)},indent=2))
         elif args.command=="audit-verify": print(json.dumps(audit_verify(args.directory,args.registry),indent=2))
