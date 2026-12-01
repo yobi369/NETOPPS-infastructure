@@ -64,7 +64,20 @@ class SubnetPlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "planning limit"):
             allocate_subnets({"networks": []}, "10.0.0.0/8", 32, 1, max_candidates=1000)
 
-    def test_does_not_mutate_inventory(self) -> None:
+    def test_rejects_caller_raising_candidate_limit(self) -> None:
+        with self.assertRaisesRegex(ValueError, "max_candidates"):
+            allocate_subnets({"networks": []}, "10.0.0.0/8", 32, 1, max_candidates=1_000_001)
+
+    def test_rejects_boolean_candidate_limit(self) -> None:
+        with self.assertRaisesRegex(ValueError, "max_candidates"):
+            allocate_subnets({"networks": []}, "10.0.0.0/24", 25, 1, max_candidates=True)
+
+    def test_rejects_oversized_direct_inventory(self) -> None:
+        inventory = {"networks": [{"cidr": "10.0.0.0/24"}] * 10_001}
+        with self.assertRaisesRegex(ValueError, "10,000-record"):
+            allocate_subnets(inventory, "10.0.0.0/16", 24, 1)
+
+    def test_does_not_mutate_inventory(self) -> None
         inventory = {"networks": [{"id": "used", "cidr": "10.0.0.0/24"}]}
         before = {"networks": list(inventory["networks"])}
         allocate_subnets(inventory, "10.0.0.0/16", 24, 1)
