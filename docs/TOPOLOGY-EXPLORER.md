@@ -15,6 +15,8 @@ Open /topology/ and select the JSON file. The viewer accepts the version-1 obser
 1. Inspect discovered device candidates and their reported names, management IPs, evidence references and IF-MIB interface details.
 2. Inspect unresolved neighbour claims. A reviewer may map a claim to a discovered device only after independent identity review. An unmapped claim cannot be exported.
 3. Inspect each LLDP/CDP candidate and its row-level evidence. The protocol and confidence remain reported evidence, not proof of physical connectivity.
+
+The correlation engine preserves source, target, object type, timestamp, declared confidence, and verification state for each observation. Timestamps must be timezone-aware ISO-8601 values. Candidate evidence summaries expose the observation count, protocol count, time range, and a conservative confidence assessment: `moderate` is possible only for a unique reported-name match with multiple neighbour observations; otherwise the assessment is `low`. This is an evidence-strength heuristic, not a probability, freshness guarantee, or verification result. The engine never emits `high` confidence from these observations alone, and every candidate remains explicitly unverified. Observation timestamps are exposed for reviewers; age relative to the present is not inferred because correlation runs do not receive a trusted evaluation clock.
 4. Include only device nodes whose identities have been independently reviewed. Assign simulation node IDs, roles and sites.
 5. Supply reviewed local and remote interface identifiers, plus explicitly measured or institution-approved latency and capacity.
 6. Enter the reviewer's name and authority reference, and record the explicit attestation before approving or rejecting a connection.

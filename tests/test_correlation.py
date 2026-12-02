@@ -109,6 +109,12 @@ class ObservationCorrelationTests(unittest.TestCase):
         )
         self.assertEqual(result["candidate_link_count"], 1)
         self.assertEqual(len(result["link_candidates"][0]["observations"]), 2)
+        assessment = result["link_candidates"][0]["evidence_summary"]
+        self.assertEqual(assessment["confidence_assessment"], "moderate")
+        self.assertTrue(assessment["not_verified"])
+        self.assertEqual(assessment["confidence_basis"], [
+            "unique reported-name match", "multiple timestamped neighbour observations"
+        ])
 
     def test_rejects_unknown_object_type_and_non_private_target(self):
         bad = copy.deepcopy(self.router_identity)
@@ -128,6 +134,41 @@ class ObservationCorrelationTests(unittest.TestCase):
         bad = copy.deepcopy(self.router_identity)
         bad["unexpected"] = True
         with self.assertRaisesRegex(CorrelationError, "observation contract"):
+            correlate_observations(self.bundle([bad]))
+
+    def test_candidate_links_preserve_timestamped_observation_provenance(self):
+        result = correlate_observations(self.bundle([
+            self.lldp, self.interfaces, self.switch_identity, self.router_identity,
+        ]))
+        edge = result["link_candidates"][0]
+        self.assertEqual(edge["evidence_summary"]["observation_count"], 1)
+        self.assertEqual(edge["evidence_summary"]["protocol_count"], 1)
+        self.assertTrue(edge["evidence_summary"]["reported_only"])
+        evidence = edge["observations"][0]
+        self.assertEqual(evidence["source"], "snmpv3")
+        self.assertEqual(evidence["object_type"], "network-lldp-neighbor")
+        self.assertEqual(evidence["confidence"], "reported")
+        self.assertEqual(evidence["verification_state"], "unverified")
+        self.assertTrue(evidence["observed_at"].endswith("+00:00"))
+
+    def test_rejects_invalid_or_timezone_naive_observation_timestamps(self):
+        for timestamp in ("not-a-date", "2026-12-02T10:00:00", None):
+            bad = copy.deepcopy(self.router_identity)
+            bad["observed_at"] = timestamp
+            with (
+                self.subTest(timestamp=timestamp),
+                self.assertRaisesRegex(CorrelationError, "observed_at"),
+            ):
+                correlate_observations(self.bundle([bad]))
+
+    def test_rejects_unsupported_provenance_labels(self):
+        bad = copy.deepcopy(self.router_identity)
+        bad["confidence"] = "guessed"
+        with self.assertRaisesRegex(CorrelationError, "confidence"):
+            correlate_observations(self.bundle([bad]))
+        bad = copy.deepcopy(self.router_identity)
+        bad["verification_state"] = "trusted"
+        with self.assertRaisesRegex(CorrelationError, "verification_state"):
             correlate_observations(self.bundle([bad]))
 
     def test_output_is_deterministic(self):
