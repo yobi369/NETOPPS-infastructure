@@ -42,11 +42,11 @@ Acceptance: no plan is applied to a device; edge cases and IPv4/IPv6 are tested.
 - [x] Test connectivity behavior using mocked sockets and no external network access.
 - [x] Add opt-in single-target SNMPv3 system identity observations with credential and target bounds.
 - [x] Add bounded IF-MIB interface observations using discovered ifIndex values, a maximum of 64 rows, and provenance-aware unverified output.
-- [ ] Add LLDP/CDP neighbor observations with bounded table collection and explicit authorization.
+- [x] Add LLDP/CDP neighbor observations with bounded compound-index table collection and explicit authorization.
 - Support simulation mode with deterministic fake devices.
 - Redact sensitive data and provide structured event output.
 
-Acceptance: simulator tests run in CI; live checks are opt-in; no unbounded discovery. IF-MIB CI tests use mocked SNMP functions; real vendor/firmware lab acceptance remains outstanding.
+Acceptance: simulator tests run in CI; live checks are opt-in; no unbounded discovery. IF-MIB and LLDP/CDP CI tests use mocked SNMP functions; real vendor/firmware lab acceptance remains outstanding.
 
 ## Phase 5 — Controlled automation
 
