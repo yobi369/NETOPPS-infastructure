@@ -73,11 +73,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out source
-        uses: actions/checkout@3d3c42d
+        uses: actions/checkout@3d3c42d1ac85ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@660965736c4aecc62797ea07d351a3c259f14660 # immutable upstream commit
         with:
           python-version: "3.12"
       - name: Install package and browser test dependency
