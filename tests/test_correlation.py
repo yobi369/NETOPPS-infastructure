@@ -155,9 +155,11 @@ class ObservationCorrelationTests(unittest.TestCase):
         for timestamp in ("not-a-date", "2026-12-02T10:00:00", None):
             bad = copy.deepcopy(self.router_identity)
             bad["observed_at"] = timestamp
-            with self.subTest(timestamp=timestamp):
-                with self.assertRaisesRegex(CorrelationError, "observed_at"):
-                    correlate_observations(self.bundle([bad]))
+            with (
+                self.subTest(timestamp=timestamp),
+                self.assertRaisesRegex(CorrelationError, "observed_at"),
+            ):
+                correlate_observations(self.bundle([bad]))
 
     def test_rejects_unsupported_provenance_labels(self):
         bad = copy.deepcopy(self.router_identity)
