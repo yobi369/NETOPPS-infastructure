@@ -65,6 +65,25 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 for index in range(cards.count()):
                     cards.nth(index).locator('input[type="checkbox"]').check()
 
+                # A neighbour claim may remain unresolved even when both devices
+                # are present. Explicitly map each such claim before link approval.
+                unresolved_cards = page.locator("#unresolved article")
+                for index in range(unresolved_cards.count()):
+                    card = unresolved_cards.nth(index)
+                    identity_text = card.inner_text().casefold()
+                    selector = card.locator("select")
+                    options = selector.locator("option").all_text_contents()
+                    matching = next(
+                        (option for option in options if option.strip() and
+                         option.strip().casefold() in identity_text),
+                        None,
+                    )
+                    if matching is None:
+                        available = [option for option in options if option.strip()]
+                        self.assertEqual(len(available), 2)
+                        matching = available[0]
+                    selector.select_option(label=matching)
+
                 link = page.locator("#links article").first
                 fields = link.locator(".rowfields input")
                 self.assertEqual(fields.count(), 4)
