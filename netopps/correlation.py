@@ -100,9 +100,9 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             raise CorrelationError(f"observations[{index}].observed_at must include a timezone")
         confidence = observation["confidence"]
         verification_state = observation["verification_state"]
-        if confidence not in {"reported", "corroborated", "verified"}:
+        if not isinstance(confidence, str) or confidence not in {"reported", "corroborated", "verified"}:
             raise CorrelationError(f"observations[{index}].confidence is unsupported")
-        if verification_state not in {"unverified", "reviewed", "verified"}:
+        if not isinstance(verification_state, str) or verification_state not in {"unverified", "reviewed", "verified"}:
             raise CorrelationError(f"observations[{index}].verification_state is unsupported")
         provenance[index] = {
             "source": observation["source"], "target": observation["target"],
