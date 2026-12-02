@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**", "fix/**"]
+    branches: [main, "feat/**", "fix/**", "test/**"]
   pull_request:
   workflow_dispatch:
 
@@ -67,3 +67,24 @@ jobs:
         run: python -m netopps validate examples/inventory.json
       - name: Validate example inventory through installed command
         run: cd /tmp && netopps validate "$GITHUB_WORKSPACE/examples/inventory.json"
+
+  browser-handoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@660965736c4aecc62797ea07d351a3c259f14660 # immutable upstream commit
+        with:
+          python-version: "3.12"
+      - name: Install package and browser test dependency
+        run: |
+          python -m pip install -e ".[test]"
+          python -m pip install "playwright>=1.50,<2"
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run browser-level topology handoff test
+        run: python -m unittest discover -s browser_tests -p "test_*.py" -v
