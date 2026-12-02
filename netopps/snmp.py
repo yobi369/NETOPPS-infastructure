@@ -10,7 +10,6 @@ from typing import Any
 
 from netopps.observations import build_observation, require_private_target
 
-
 _SYSTEM_OIDS = {
     "sysDescr": "1.3.6.1.2.1.1.1.0",
     "sysObjectID": "1.3.6.1.2.1.1.2.0",
