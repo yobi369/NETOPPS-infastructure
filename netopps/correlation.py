@@ -384,7 +384,8 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             "ready_for_network_topology_simulation": False,
             "reason": "Neighbour claims remain unverified; link latency and capacity are not measured by these observations.",
             "required_review": [
-                "Resolve each remote identity against an institution-approved inventory or independent evidence.",\n                "Resolve every detected observation conflict before approving an affected connection.",
+                "Resolve each remote identity against an institution-approved inventory or independent evidence.",
+                "Resolve every detected observation conflict before approving an affected connection.",
                 "Confirm both link endpoints and local/remote interface identifiers.",
                 "Measure or obtain approved latency and capacity values before creating simulation links.",
                 "Record reviewer, evidence source, timestamp, and approval outside this proposal.",
