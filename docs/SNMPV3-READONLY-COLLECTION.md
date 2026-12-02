@@ -23,9 +23,8 @@ The core package remains usable without the optional SNMP dependency.
 
 Provide a dedicated least-privilege SNMPv3 user with read-only access to the system group. Supply its username and authentication/privacy keys through environment variables:
 
-    export NETOPPS_SNMP_USERNAME='netopps-reader'
-    export NETOPPS_SNMP_AUTH_KEY='provided-out-of-band'
-    export NETOPPS_SNMP_PRIVACY_KEY='provided-out-of-band'
+Configure NETOPPS_SNMP_USERNAME, NETOPPS_SNMP_AUTH_KEY, and NETOPPS_SNMP_PRIVACY_KEY through the institution's approved secret manager or ephemeral environment injection, then run:
+
     netopps-snmp-identity --target 192.168.10.10 --allow-network
 
 Do not put keys in command-line arguments, source files, shell history, issue reports, logs, or Git. Use the institution's approved secret store or ephemeral environment injection. Rotate credentials according to policy. The CLI does not echo credential values.
