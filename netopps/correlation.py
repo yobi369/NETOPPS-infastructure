@@ -181,7 +181,6 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         }
 
     edge_groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-    unresolved: list[dict[str, Any]] = []
     for target in sorted(devices):
         device = devices[target]
         local_id = device["id"]
