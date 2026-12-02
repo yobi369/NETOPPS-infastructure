@@ -3,6 +3,7 @@
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 from netopps.snmp import _snmp_get_values, _snmp_walk_indexes
 
@@ -81,7 +82,7 @@ class SnmpTransportTests(unittest.IsolatedAsyncioTestCase):
         async def next_handler(*args):
             raise AssertionError("GETNEXT should not be used by GET")
 
-        with unittest.mock.patch.dict(
+        with patch.dict(
             sys.modules, fake_pysnmp_module(get_handler, next_handler)
         ):
             result = await _snmp_get_values(
