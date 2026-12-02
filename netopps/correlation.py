@@ -274,7 +274,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         for evidence in candidate["observations"]:
             table_index = evidence["table_index"]
             local_if_index = table_index[1] if evidence["object_type"] == "network-lldp-neighbor" else table_index[0]
-            conflict_groups[(evidence["source"], evidence["local_device_id"], local_if_index)].append((candidate, evidence))
+            conflict_groups[(("lldp" if evidence["object_type"] == "network-lldp-neighbor" else "cdp"), evidence["local_device_id"], local_if_index)].append((candidate, evidence))
 
     observation_conflicts: list[dict[str, Any]] = []
     for (protocol, local_device_id, local_if_index), entries in sorted(conflict_groups.items()):
