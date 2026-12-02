@@ -102,6 +102,10 @@ Example (only on a network you are authorized to assess):
 netopps-discover --scope 192.168.10.0/29 --allow-network
 ```
 
+## Read-only SNMPv3 identity collection
+
+The optional `netopps-snmp-identity` command performs a single-target SNMPv3 authPriv GET for standard system identity fields. It requires explicit authorization acknowledgement, a private numeric target, and credentials supplied through environment variables. Results are versioned, provenance-aware, and remain unverified until an operator reviews them; they are never automatically added to authoritative inventory. Interface and LLDP/CDP collection are follow-on increments. See [Read-only SNMPv3 Collection](docs/SNMPV3-READONLY-COLLECTION.md).
+
 ## Inventory contract
 
 The versioned interchange schema is in [schemas/inventory.schema.json](schemas/inventory.schema.json). The schema defines the data shape; the Python validator additionally checks semantic conditions such as overlapping networks and duplicate management addresses.
