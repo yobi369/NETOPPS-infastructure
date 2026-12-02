@@ -204,9 +204,11 @@ class ObservationCorrelationTests(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue())["device_node_count"], 1)
 
             source.write_text('{"schema_version":1,"schema_version":1,"observations":[]}', encoding="utf-8")
-            with patch.object(sys, "argv", ["netopps-correlate", str(source)]):
-                with self.assertRaises(SystemExit):
-                    main()
+            with (
+                patch.object(sys, "argv", ["netopps-correlate", str(source)]),
+                self.assertRaises(SystemExit),
+            ):
+                main()
 
 
 if __name__ == "__main__":
