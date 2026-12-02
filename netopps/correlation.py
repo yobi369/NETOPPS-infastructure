@@ -10,8 +10,8 @@ import hashlib
 import ipaddress
 import json
 import sys
-from datetime import datetime
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +93,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         if not isinstance(observed_at, str):
             raise CorrelationError(f"observations[{index}].observed_at must be a timezone-aware ISO-8601 timestamp")
         try:
-            timestamp = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+            timestamp = datetime.fromisoformat(observed_at)
         except ValueError as exc:
             raise CorrelationError(f"observations[{index}].observed_at must be a timezone-aware ISO-8601 timestamp") from exc
         if timestamp.tzinfo is None or timestamp.utcoffset() is None:
