@@ -32,15 +32,9 @@ async def _snmp_get_values(
     """Perform one bounded SNMPv3 authPriv GET for the supplied OIDs."""
     try:
         from pysnmp.hlapi.v3arch.asyncio import (
-            ContextData,
-            ObjectIdentity,
-            ObjectType,
-            SnmpEngine,
-            UdpTransportTarget,
-            UsmUserData,
-            get_cmd,
-            usmAesCfb128Protocol,
-            usmHMACSHAAuthProtocol,
+            ContextData, ObjectIdentity, ObjectType, SnmpEngine,
+            UdpTransportTarget, UsmUserData, get_cmd,
+            usmAesCfb128Protocol, usmHMACSHAAuthProtocol,
         )
     except ImportError as exc:
         raise RuntimeError(
@@ -55,14 +49,11 @@ async def _snmp_get_values(
         error_indication, error_status, error_index, var_binds = await get_cmd(
             engine,
             UsmUserData(
-                username,
-                authKey=auth_key,
-                privKey=privacy_key,
+                username, authKey=auth_key, privKey=privacy_key,
                 authProtocol=usmHMACSHAAuthProtocol,
                 privProtocol=usmAesCfb128Protocol,
             ),
-            transport,
-            ContextData(),
+            transport, ContextData(),
             *(ObjectType(ObjectIdentity(oid)) for oid in oids.values()),
         )
         if error_indication:
@@ -77,6 +68,79 @@ async def _snmp_get_values(
         }
     finally:
         engine.close_dispatcher()
+
+
+async def _snmp_walk_indexes(
+    target: str,
+    username: str,
+    auth_key: str,
+    privacy_key: str,
+    column_oid: str,
+    *,
+    port: int,
+    timeout: float,
+    retries: int,
+    max_rows: int,
+) -> tuple[list[int], bool]:
+    """Walk one numeric table-index column with a strict row/request bound."""
+    try:
+        from pysnmp.hlapi.v3arch.asyncio import (
+            ContextData, ObjectIdentity, ObjectType, SnmpEngine,
+            UdpTransportTarget, UsmUserData, next_cmd,
+            usmAesCfb128Protocol, usmHMACSHAAuthProtocol,
+        )
+    except ImportError as exc:
+        raise RuntimeError(
+            "SNMP support requires: pip install 'netopps-infrastructure[snmp]'"
+        ) from exc
+
+    engine = SnmpEngine()
+    indexes: list[int] = []
+    cursor = column_oid
+    truncated = False
+    try:
+        transport = await UdpTransportTarget.create(
+            (target, port), timeout=timeout, retries=retries
+        )
+        # One extra GETNEXT determines whether the configured cap truncated the table.
+        for _ in range(max_rows + 1):
+            error_indication, error_status, error_index, var_binds = await next_cmd(
+                engine,
+                UsmUserData(
+                    username, authKey=auth_key, privKey=privacy_key,
+                    authProtocol=usmHMACSHAAuthProtocol,
+                    privProtocol=usmAesCfb128Protocol,
+                ),
+                transport, ContextData(), ObjectType(ObjectIdentity(cursor)),
+            )
+            if error_indication:
+                raise RuntimeError(
+                    "SNMPv3 IF-MIB index walk failed; check device support and reachability"
+                )
+            if error_status:
+                raise RuntimeError(f"SNMPv3 agent returned an error at varbind {error_index}")
+            if len(var_binds) != 1:
+                raise RuntimeError("SNMPv3 agent returned an invalid IF-MIB index response")
+            returned_oid, returned_value = var_binds[0]
+            returned_text = returned_oid.prettyPrint()
+            if not returned_text.startswith(column_oid + "."):
+                break
+            if returned_text <= cursor:
+                raise RuntimeError("SNMPv3 agent returned a non-increasing IF-MIB index")
+            suffix = returned_text[len(column_oid) + 1:]
+            if not suffix.isdigit():
+                raise RuntimeError("SNMPv3 agent returned a non-numeric IF-MIB index")
+            index = int(suffix)
+            if index < 1 or (indexes and index <= indexes[-1]):
+                raise RuntimeError("SNMPv3 agent returned an invalid or duplicate IF-MIB index")
+            if len(indexes) == max_rows:
+                truncated = True
+                break
+            indexes.append(index)
+            cursor = returned_text
+    finally:
+        engine.close_dispatcher()
+    return indexes, truncated
 
 
 async def _snmp_get(
@@ -136,12 +200,9 @@ async def collect_system_identity(
     if set(values) != set(_SYSTEM_OIDS):
         raise RuntimeError("SNMPv3 response did not contain the complete system identity set")
     return build_observation(
-        source="snmpv3",
-        target=safe_target,
-        object_type="network-device-system-identity",
-        values=values,
-        confidence="reported",
-        verification_state="unverified",
+        source="snmpv3", target=safe_target,
+        object_type="network-device-system-identity", values=values,
+        confidence="reported", verification_state="unverified",
     )
 
 
