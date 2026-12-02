@@ -272,7 +272,10 @@ def correlate_observations(document: Any, *, reference_time: str | None = None, 
         nodes[device["id"]] = {
             "id": device["id"], "management_ip": target, "reported_names": names,
             "identity_state": "unverified", "evidence_refs": sorted(set(device["observation_refs"])),
-            "provenance": [provenance[index] for index in sorted(set(device["observation_refs"]))],
+            "provenance": [
+                {**provenance[index], "observation_index": index}
+                for index in sorted(set(device["observation_refs"]))
+            ],
             "interfaces": device["interfaces"],
         }
 
@@ -515,6 +518,49 @@ def correlate_observations(document: Any, *, reference_time: str | None = None, 
         )
     for node in nodes.values():
         node["evidence_refs"] = sorted(set(node.get("evidence_refs", [])))
+
+    # IF-MIB and system-identity records are SNMP evidence too. They are
+    # retained on device provenance rather than link candidates, but receive
+    # the same deterministic, source-specific policy audit.
+    for node in nodes.values():
+        decisions = []
+        for record in node.get("provenance", []):
+            if record["object_type"] in {"network-lldp-neighbor", "network-cdp-neighbor"}:
+                continue
+            selected_policy = policy_document["policies"]["snmp"]
+            if reference_timestamp is None:
+                state, age_seconds, factor = "not_assessed", None, 1.0
+                reason = "reference_time_not_supplied"
+            else:
+                observed_timestamp = datetime.fromisoformat(record["observed_at"])
+                age_seconds = (reference_timestamp - observed_timestamp).total_seconds()
+                if age_seconds < 0:
+                    state, reason = "future_timestamp", "observation_timestamp_after_reference_time"
+                elif age_seconds <= selected_policy["fresh_max_age_seconds"]:
+                    state, reason = "fresh", "age_within_fresh_threshold"
+                elif age_seconds <= selected_policy["ageing_max_age_seconds"]:
+                    state, reason = "ageing", "age_within_ageing_threshold"
+                else:
+                    state, reason = "stale", "age_exceeds_ageing_threshold"
+                factor = selected_policy["decay_factors"][state]
+            record.update({
+                "freshness_state": state,
+                "age_seconds": round(age_seconds, 3) if age_seconds is not None else None,
+                "confidence_decay_factor": factor,
+                "freshness_policy_source": "snmp",
+                "freshness_policy_id": policy_id,
+                "freshness_policy_version": 1,
+                "freshness_decision_reason": reason,
+            })
+            decisions.append({
+                "observation_index": record["observation_index"],
+                "policy_source": "snmp", "policy_id": policy_id, "policy_version": 1,
+                "freshness_state": state,
+                "age_seconds": record["age_seconds"], "decay_factor": factor,
+                "reason": reason,
+            })
+        if decisions:
+            node["freshness_policy_decisions"] = decisions
 
     return {
         "schema_version": 1,
