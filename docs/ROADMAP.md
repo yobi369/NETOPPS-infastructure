@@ -152,7 +152,7 @@ Acceptance: proposal files remain in the browser; no network requests or uploads
 - [x] Document the collector → correlation → visual review → simulation CLI workflow and its trust boundaries.
 - [x] Add an explicitly synthetic reviewed-topology fixture using the existing NetworkTopology schema.
 - [x] Add automated handoff tests for correlation evidence, unverified proposal state, simulation parsing, shortest-path execution, and required link metrics.
-- [ ] Run representative sanitized browser fixtures through the deployed explorer and verify exported JSON against the CLI.
+- [ ] Run representative sanitized browser fixtures through the deployed explorer and verify exported JSON against the CLI (manual regression workflow is now available).
 - [ ] Validate with authorized lab devices and independently measured interface/link metrics.
 - [ ] Replace local reviewer attestation with institution-backed identity, authorization and durable audit storage before operational approval.
 
