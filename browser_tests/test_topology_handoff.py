@@ -164,6 +164,31 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             self.assertEqual(audit["link_decisions"]["candidate-link-rejected"], "rejected")
             self.assertNotIn("candidate-link-pending", audit["link_decisions"])
 
+            # The audit event stream and decision index must agree exactly.
+            # This detects missing, duplicate, or contradictory review records.
+            events = audit["review_events"]
+            decisions = audit["link_decisions"]
+            self.assertEqual(len(events), len(decisions))
+            event_decisions = {}
+            for event in events:
+                candidate_id = event["candidate_link_id"]
+                self.assertNotIn(candidate_id, event_decisions)
+                event_decisions[candidate_id] = event["decision"]
+                self.assertEqual(event["reviewer"], audit["reviewer"])
+                self.assertEqual(event["authority_reference"], audit["authority_reference"])
+                self.assertEqual(len(event["endpoints"]), 2)
+                self.assertTrue(event["endpoints"][0])
+                self.assertTrue(event["endpoints"][1])
+                self.assertIsInstance(event["evidence"], list)
+                self.assertTrue(event["evidence"])
+                self.assertTrue(event["recorded_at"])
+            self.assertEqual(event_decisions, decisions)
+            self.assertEqual(
+                {event["decision"] for event in events},
+                {"approved", "rejected"},
+            )
+
+
 
 if __name__ == "__main__":
     unittest.main()
