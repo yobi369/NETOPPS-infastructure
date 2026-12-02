@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import unittest
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -32,6 +34,27 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+        deployed_url = os.environ.get("NETOPPS_TOPOLOGY_URL", "").strip()
+        if deployed_url:
+            parsed = urlsplit(deployed_url)
+            if (
+                parsed.scheme != "https"
+                or parsed.hostname != "netopps.vercel.app"
+                or parsed.path.rstrip("/") != "/topology"
+                or parsed.username
+                or parsed.password
+                or parsed.query
+                or parsed.fragment
+            ):
+                raise ValueError(
+                    "NETOPPS_TOPOLOGY_URL must be "
+                    "https://netopps.vercel.app/topology/"
+                )
+            cls.topology_url = deployed_url.rstrip("/") + "/"
+            cls.expected_origin = "https://netopps.vercel.app"
+        else:
+            cls.topology_url = cls.base_url + "/showcase/topology/"
+            cls.expected_origin = cls.base_url
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -58,7 +81,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 browser = p.chromium.launch()
                 page = browser.new_page(accept_downloads=True)
                 page.on("request", lambda request: requests.append(request.url))
-                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.goto(self.topology_url, wait_until="networkidle")
                 page.locator("#file").set_input_files(str(proposal_file))
                 self.assertTrue(page.locator("#workspace").is_visible())
 
@@ -142,7 +165,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 browser.close()
 
             self.assertTrue(requests)
-            self.assertTrue(all(url.startswith(self.base_url) for url in requests))
+            self.assertTrue(all(url.startswith(self.expected_origin) for url in requests))
             topology_data = json.loads(topology_file.read_text(encoding="utf-8"))
             topology = NetworkTopology.from_dict(topology_data)
             self.assertEqual(len(topology.node_ids), 2)
@@ -213,7 +236,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 page = browser.new_page(accept_downloads=True)
-                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.goto(self.topology_url, wait_until="networkidle")
                 page.locator("#file").set_input_files(str(proposal_file))
                 page.locator("#reviewer").fill("Conflict Review Tester")
                 page.locator("#authref").fill("TEST-CONFLICT-001")
@@ -289,7 +312,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 page = browser.new_page()
-                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.goto(self.topology_url, wait_until="networkidle")
                 page.locator("#file").set_input_files(str(proposal_file))
                 self.assertEqual(page.locator("#links article").count(), 1)
                 card_text = page.locator("#links article").first.inner_text()
