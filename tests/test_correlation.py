@@ -313,6 +313,11 @@ class ObservationCorrelationTests(unittest.TestCase):
         self.assertEqual(summary["freshness_policy_version"], 1)
         self.assertTrue(summary["freshness_policy_decisions"])
         self.assertEqual(result["freshness_policy"], policy)
+        router = next(node for node in result["nodes"] if node["id"] == "device:192.168.1.1")
+        snmp_if = next(item for item in router["provenance"] if item["object_type"] == "network-interface")
+        self.assertEqual(snmp_if["freshness_policy_source"], "snmp")
+        self.assertEqual(snmp_if["freshness_state"], "fresh")
+        self.assertTrue(router["freshness_policy_decisions"])
         self.assertFalse(result["safety"]["network_io_performed"])
 
     def test_source_specific_policy_validation_fails_closed(self):
