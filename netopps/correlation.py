@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import json
 import sys
+from datetime import datetime
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -73,6 +74,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
     devices: dict[str, dict[str, Any]] = {}
     identity_targets: dict[str, set[str]] = defaultdict(set)
     evidence_count = 0
+    provenance: dict[int, dict[str, str]] = {}
     neighbor_count = 0
     rejected_count = 0
 
@@ -87,6 +89,26 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             raise CorrelationError(f"observations[{index}] is not a supported SNMPv3 observation")
         if observation["inventory_effect"] != "none":
             raise CorrelationError(f"observations[{index}] attempts an unsupported inventory effect")
+        observed_at = observation["observed_at"]
+        if not isinstance(observed_at, str):
+            raise CorrelationError(f"observations[{index}].observed_at must be a timezone-aware ISO-8601 timestamp")
+        try:
+            timestamp = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise CorrelationError(f"observations[{index}].observed_at must be a timezone-aware ISO-8601 timestamp") from exc
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            raise CorrelationError(f"observations[{index}].observed_at must include a timezone")
+        confidence = observation["confidence"]
+        verification_state = observation["verification_state"]
+        if confidence not in {"reported", "corroborated", "verified"}:
+            raise CorrelationError(f"observations[{index}].confidence is unsupported")
+        if verification_state not in {"unverified", "reviewed", "verified"}:
+            raise CorrelationError(f"observations[{index}].verification_state is unsupported")
+        provenance[index] = {
+            "source": observation["source"], "target": observation["target"],
+            "object_type": observation["object_type"], "observed_at": timestamp.isoformat(),
+            "confidence": confidence, "verification_state": verification_state,
+        }
         target = _private_target(observation["target"])
         object_type = observation["object_type"]
         values = observation["values"]
@@ -177,6 +199,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         nodes[device["id"]] = {
             "id": device["id"], "management_ip": target, "reported_names": names,
             "identity_state": "unverified", "evidence_refs": sorted(set(device["observation_refs"])),
+            "provenance": [provenance[index] for index in sorted(set(device["observation_refs"]))],
             "interfaces": device["interfaces"],
         }
 
@@ -236,6 +259,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
                 "local_interface": local_port,
                 "remote_port": remote_port,
                 **candidate["evidence_ref"],
+                **provenance[candidate["evidence_ref"]["observation_index"]],
             })
             if group["resolution"] != resolution:
                 group["resolution"] = "mixed_resolution_requires_review"
@@ -243,6 +267,13 @@ def correlate_observations(document: Any) -> dict[str, Any]:
     link_candidates = sorted(edge_groups.values(), key=lambda item: item["id"])
     for candidate in link_candidates:
         candidate["protocols"].sort()
+        candidate["evidence_summary"] = {
+            "observation_count": len(candidate["observations"]),
+            "protocol_count": len(candidate["protocols"]),
+            "latest_observed_at": max(item["observed_at"] for item in candidate["observations"]),
+            "earliest_observed_at": min(item["observed_at"] for item in candidate["observations"]),
+            "reported_only": all(item["confidence"] == "reported" and item["verification_state"] == "unverified" for item in candidate["observations"]),
+        }
         candidate["observations"].sort(
             key=lambda item: (item["observation_index"], item["row_index"])
         )
