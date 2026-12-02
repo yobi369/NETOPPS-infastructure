@@ -18,19 +18,18 @@ _SYSTEM_OIDS = {
 }
 
 
-async def _snmp_get(
+async def _snmp_get_values(
     target: str,
     username: str,
     auth_key: str,
     privacy_key: str,
+    oids: dict[str, str],
     *,
     port: int,
     timeout: float,
     retries: int,
-    auth_protocol: str,
-    privacy_protocol: str,
 ) -> dict[str, str]:
-    """Perform one SNMPv3 authPriv GET request using pysnmp."""
+    """Perform one bounded SNMPv3 authPriv GET for the supplied OIDs."""
     try:
         from pysnmp.hlapi.v3arch.asyncio import (
             ContextData,
@@ -47,8 +46,7 @@ async def _snmp_get(
         raise RuntimeError(
             "SNMP support requires: pip install 'netopps-infrastructure[snmp]'"
         ) from exc
-    if auth_protocol != "sha" or privacy_protocol != "aes128":
-        raise ValueError("supported SNMPv3 profile is SHA authentication with AES-128 privacy")
+
     engine = SnmpEngine()
     try:
         transport = await UdpTransportTarget.create(
@@ -65,7 +63,7 @@ async def _snmp_get(
             ),
             transport,
             ContextData(),
-            *(ObjectType(ObjectIdentity(oid)) for oid in _SYSTEM_OIDS.values()),
+            *(ObjectType(ObjectIdentity(oid)) for oid in oids.values()),
         )
         if error_indication:
             raise RuntimeError(
@@ -75,10 +73,31 @@ async def _snmp_get(
             raise RuntimeError(f"SNMPv3 agent returned an error at varbind {error_index}")
         return {
             name: value.prettyPrint()
-            for name, (_, value) in zip(_SYSTEM_OIDS, var_binds, strict=True)
+            for name, (_, value) in zip(oids, var_binds, strict=True)
         }
     finally:
         engine.close_dispatcher()
+
+
+async def _snmp_get(
+    target: str,
+    username: str,
+    auth_key: str,
+    privacy_key: str,
+    *,
+    port: int,
+    timeout: float,
+    retries: int,
+    auth_protocol: str,
+    privacy_protocol: str,
+) -> dict[str, str]:
+    """Compatibility wrapper for the fixed system identity request."""
+    if auth_protocol != "sha" or privacy_protocol != "aes128":
+        raise ValueError("supported SNMPv3 profile is SHA authentication with AES-128 privacy")
+    return await _snmp_get_values(
+        target, username, auth_key, privacy_key, _SYSTEM_OIDS,
+        port=port, timeout=timeout, retries=retries,
+    )
 
 
 async def collect_system_identity(
@@ -103,23 +122,16 @@ async def collect_system_identity(
         if not name or not name.replace("_", "").isalnum():
             raise ValueError("credential environment variable names must be simple identifiers")
     username, auth_key, privacy_key = (
-        os.environ.get(name, "")
-        for name in (username_env, auth_key_env, privacy_key_env)
+        os.environ.get(name, "") for name in (username_env, auth_key_env, privacy_key_env)
     )
     if not username or len(auth_key) < 8 or len(privacy_key) < 8:
         raise ValueError(
             "SNMPv3 username and auth/privacy keys must be supplied through environment variables"
         )
     values = await _snmp_get(
-        safe_target,
-        username,
-        auth_key,
-        privacy_key,
-        port=port,
-        timeout=timeout,
-        retries=retries,
-        auth_protocol="sha",
-        privacy_protocol="aes128",
+        safe_target, username, auth_key, privacy_key,
+        port=port, timeout=timeout, retries=retries,
+        auth_protocol="sha", privacy_protocol="aes128",
     )
     if set(values) != set(_SYSTEM_OIDS):
         raise RuntimeError("SNMPv3 response did not contain the complete system identity set")
@@ -139,18 +151,14 @@ def main() -> int:
         description="Read system identity from one authorized private device using SNMPv3 authPriv.",
     )
     parser.add_argument("--target", required=True, help="numeric RFC1918/IPv6 ULA management IP")
-    parser.add_argument(
-        "--allow-network", action="store_true", help="acknowledge documented authorization"
-    )
+    parser.add_argument("--allow-network", action="store_true", help="acknowledge documented authorization")
     parser.add_argument("--timeout", type=float, default=1.5)
     parser.add_argument("--retries", type=int, default=1)
     args = parser.parse_args()
     if not args.allow_network:
         parser.error("SNMP collection requires explicit --allow-network acknowledgement")
     try:
-        report = asyncio.run(
-            collect_system_identity(args.target, timeout=args.timeout, retries=args.retries)
-        )
+        report = asyncio.run(collect_system_identity(args.target, timeout=args.timeout, retries=args.retries))
         print(json.dumps(report, indent=2))
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
         parser.error(str(exc))
