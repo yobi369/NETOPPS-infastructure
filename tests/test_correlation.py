@@ -116,6 +116,55 @@ class ObservationCorrelationTests(unittest.TestCase):
             "unique reported-name match", "multiple timestamped neighbour observations"
         ])
 
+    def test_competing_neighbor_identities_on_one_local_interface_are_flagged(self):
+        competing = observation(
+            "192.168.1.1", "network-lldp-neighbor",
+            {"protocol": "lldp", "truncated": False, "neighbors": [
+                {"table_index": [11, 7, 1], "chassis_id": "00:ff:ee:dd:cc:bb",
+                 "system_name": "unknown-c", "port_id": "Gi0/48"}
+            ]},
+        )
+        result = correlate_observations(self.bundle([self.lldp, competing]))
+        self.assertEqual(result["observation_conflict_count"], 1)
+        conflict = result["observation_conflicts"][0]
+        self.assertEqual(conflict["type"], "competing_neighbor_identity_on_local_interface")
+        self.assertEqual(conflict["severity"], "review_required")
+        self.assertEqual(len(conflict["competing_remote_device_ids"]), 2)
+        self.assertTrue(all(
+            candidate["conflict_state"] == "detected_requires_review"
+            for candidate in result["link_candidates"]
+        ))
+        self.assertTrue(all(
+            candidate["evidence_summary"]["confidence_assessment"] == "low"
+            for candidate in result["link_candidates"]
+        ))
+
+    def test_inconsistent_remote_port_claims_are_flagged(self):
+        changed_port = copy.deepcopy(self.lldp)
+        changed_port["values"]["neighbors"][0]["port_id"] = "Gi0/25"
+        changed_port["observed_at"] = "2026-12-02T10:05:00+00:00"
+        result = correlate_observations(self.bundle([
+            self.lldp, changed_port, self.switch_identity, self.router_identity,
+        ]))
+        self.assertEqual(result["candidate_link_count"], 1)
+        self.assertEqual(result["observation_conflict_count"], 1)
+        conflict = result["observation_conflicts"][0]
+        self.assertEqual(conflict["type"], "inconsistent_remote_interface_claim")
+        self.assertEqual(set(conflict["reported_remote_ports"]), {"Gi0/24", "Gi0/25"})
+        candidate = result["link_candidates"][0]
+        self.assertEqual(candidate["conflict_state"], "detected_requires_review")
+        self.assertEqual(candidate["evidence_summary"]["confidence_assessment"], "low")
+
+    def test_distinct_local_interfaces_are_not_treated_as_conflicts(self):
+        second_interface = copy.deepcopy(self.lldp)
+        second_interface["values"]["neighbors"][0]["table_index"] = [10, 8, 1]
+        result = correlate_observations(self.bundle([self.lldp, second_interface]))
+        self.assertEqual(result["observation_conflict_count"], 0)
+        self.assertTrue(all(
+            candidate["conflict_state"] == "none_detected"
+            for candidate in result["link_candidates"]
+        ))
+
     def test_rejects_unknown_object_type_and_non_private_target(self):
         bad = copy.deepcopy(self.router_identity)
         bad["target"] = "8.8.8.8"
