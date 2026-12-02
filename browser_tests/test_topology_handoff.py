@@ -63,7 +63,16 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 cards = page.locator("#nodes article")
                 self.assertEqual(cards.count(), 2)
                 for index in range(cards.count()):
-                    cards.nth(index).locator('input[type="checkbox"]').check()
+                    checkbox = cards.nth(index).locator("label.checkline input[type='checkbox']")
+                    checkbox.evaluate(
+                        "(el) => { el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); }"
+                    )
+                    self.assertTrue(checkbox.is_checked(), f"Device card {index} was not included")
+                self.assertEqual(
+                    page.locator("#metrics .metric strong").nth(1).inner_text(),
+                    "2",
+                    "Both discovered devices must be included before link review",
+                )
 
                 # A neighbour claim may remain unresolved even when both devices
                 # are present. Explicitly map each such claim before link approval.
