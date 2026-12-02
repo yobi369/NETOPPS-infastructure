@@ -208,6 +208,15 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             if remote_id == local_id:
                 resolution = "self_reference_unresolved"
                 remote_id = _stable_remote_id(candidate["protocol"], candidate["identity"])
+                if remote_id not in nodes:
+                    nodes[remote_id] = {
+                        "id": remote_id, "management_ip": None,
+                        "reported_names": [candidate["reported_name"]] if candidate["reported_name"] else [],
+                        "reported_identity": candidate["identity"],
+                        "identity_type": candidate["identity_type"],
+                        "identity_state": "unverified_neighbor_claim",
+                        "evidence_refs": [],
+                    }
             endpoint_ids = tuple(sorted((local_id, remote_id)))
             local_port = candidate["local_interface"] or f"ifIndex:{candidate['local_if_index']}"
             remote_port = candidate["remote_port"]
