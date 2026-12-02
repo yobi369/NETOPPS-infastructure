@@ -83,3 +83,30 @@ The reference time is copied into the proposal. Each neighbour observation recei
 The candidate summary uses the most conservative state and smallest factor among its observations. A heuristic confidence index is also emitted; it is explicitly not a probability, link-health score, or proof of physical connectivity. Original observation timestamps and provenance remain unchanged. If no reference time is supplied, freshness is marked `not_assessed` and no decay is applied.
 
 Stale or future-dated evidence remains visible as a candidate and remains available for human review. Freshness alone never removes, disables, approves, or rejects a candidate and never means that a physical link is disconnected. Reviewers should investigate clock quality, collection delay, source provenance and obtain fresh observations where appropriate. These bands and factors are conservative review heuristics, not vendor protocol guarantees or a calibrated reliability model.
+
+## Configurable source-specific freshness policies
+
+Freshness thresholds can be configured independently for LLDP, CDP, and other SNMP evidence (including IF-MIB/system-identity observations). The default policy preserves the original 1-hour / 24-hour thresholds and decay factors. Policy input is strict: schema version 1, exactly three source keys, non-negative integer thresholds with the ageing threshold greater than the fresh threshold, and finite decay factors between 0 and 1.
+
+Example policy file (freshness-policy.json):
+
+```json
+{
+  "schema_version": 1,
+  "policies": {
+    "lldp": { "fresh_max_age_seconds": 3600, "ageing_max_age_seconds": 86400, "decay_factors": { "fresh": 1.0, "ageing": 0.75, "stale": 0.4, "future_timestamp": 0.5 } },
+    "cdp": { "fresh_max_age_seconds": 1800, "ageing_max_age_seconds": 43200, "decay_factors": { "fresh": 1.0, "ageing": 0.7, "stale": 0.35, "future_timestamp": 0.5 } },
+    "snmp": { "fresh_max_age_seconds": 900, "ageing_max_age_seconds": 21600, "decay_factors": { "fresh": 1.0, "ageing": 0.8, "stale": 0.5, "future_timestamp": 0.5 } }
+  }
+}
+```
+
+Run with an explicit reference time and policy:
+
+```sh
+netopps-correlate observations.json --reference-time 2026-12-02T12:00:00+00:00 --freshness-policy freshness-policy.json
+```
+
+Each evaluated neighbour observation records its policy source, SHA-256 policy identifier, policy version, age, state, decay factor, and deterministic decision reason. Candidate summaries retain the per-observation decisions. The report also includes the normalized policy and its stable identifier so a reviewer can reproduce the decision. A missing reference time still means `not_assessed`; it does not silently use the system clock.
+
+These policies change only evidence freshness and confidence calculations. They do not remove candidates, alter topology effects, infer link state, or approve/reject connections. A stale result means the observation is old relative to the supplied reference time and selected policy, not that the physical link is disconnected.
