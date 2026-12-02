@@ -9,9 +9,10 @@ import os
 from typing import Any
 
 from netopps.observations import build_observation, require_private_target
-from netopps.snmp import _snmp_get_values
+from netopps.snmp import _snmp_get_values, _snmp_walk_indexes
 
 _IF_NUMBER = "1.3.6.1.2.1.2.1.0"
+_IF_INDEX = "1.3.6.1.2.1.2.2.1.1"
 _COLUMNS = {
     "description": "1.3.6.1.2.1.2.2.1.2",
     "type": "1.3.6.1.2.1.2.2.1.3",
@@ -39,7 +40,7 @@ async def collect_interfaces(
 ) -> dict[str, Any]:
     """Read at most 64 IF-MIB rows from one authorized private target."""
     safe_target = require_private_target(target)
-    if not 0.2 <= timeout <= 3.0:
+    if isinstance(timeout, bool) or not 0.2 <= timeout <= 3.0:
         raise ValueError("timeout must be between 0.2 and 3.0 seconds")
     if isinstance(retries, bool) or not 0 <= retries <= 2:
         raise ValueError("retries must be between 0 and 2")
@@ -57,8 +58,9 @@ async def collect_interfaces(
         )
 
     common = {"port": 161, "timeout": timeout, "retries": retries}
+    credentials = (safe_target, username, auth_key, privacy_key)
     count_values = await _snmp_get_values(
-        safe_target, username, auth_key, privacy_key, {"ifNumber": _IF_NUMBER}, **common
+        *credentials, {"ifNumber": _IF_NUMBER}, **common
     )
     try:
         reported_count = int(count_values["ifNumber"])
@@ -67,39 +69,39 @@ async def collect_interfaces(
     if reported_count < 0:
         raise RuntimeError("IF-MIB agent returned a negative ifNumber value")
 
-    collected_count = min(reported_count, max_interfaces)
+    indexes, walk_truncated = await _snmp_walk_indexes(
+        *credentials, _IF_INDEX, max_rows=max_interfaces, **common
+    )
     interfaces: list[dict[str, Any]] = []
-    for start in range(1, collected_count + 1, 1):
-        row_oids = {
-            f"{field}_{start}": f"{oid}.{start}"
-            for field, oid in _COLUMNS.items()
-        }
+    for index in indexes:
+        row_oids = {field: f"{oid}.{index}" for field, oid in _COLUMNS.items()}
         row_values: dict[str, str] = {}
         items = list(row_oids.items())
         for offset in range(0, len(items), _MAX_VARBINDS):
             batch = dict(items[offset:offset + _MAX_VARBINDS])
             row_values.update(await _snmp_get_values(
-                safe_target, username, auth_key, privacy_key, batch, **common
+                *credentials, batch, **common
             ))
         interfaces.append({
-            "if_index": start,
-            **{field: row_values[f"{field}_{start}"] for field in _COLUMNS},
+            "if_index": index,
+            **{field: row_values[field] for field in _COLUMNS},
         })
 
-    observation = build_observation(
+    truncated = walk_truncated or reported_count > len(interfaces)
+    return build_observation(
         source="snmpv3",
         target=safe_target,
         object_type="network-interface",
         values={
             "reported_interface_count": reported_count,
-            "collected_interface_count": collected_count,
-            "truncated": reported_count > collected_count,
+            "collected_interface_count": len(interfaces),
+            "truncated": truncated,
+            "count_mismatch": not truncated and reported_count != len(interfaces),
             "interfaces": interfaces,
         },
         confidence="reported",
         verification_state="unverified",
     )
-    return observation
 
 
 def main() -> int:
