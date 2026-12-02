@@ -70,12 +70,13 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 unresolved_cards = page.locator("#unresolved article")
                 for index in range(unresolved_cards.count()):
                     card = unresolved_cards.nth(index)
-                    identity_text = card.inner_text().casefold()
+                    reported = card.locator("p").first.inner_text()
+                    identity = reported.split(": ", 1)[-1].strip().casefold()
                     selector = card.locator("select")
                     options = selector.locator("option").all_text_contents()
                     matching = next(
-                        (option for option in options if option.strip() and
-                         option.strip().casefold() in identity_text),
+                        (option for option in options if identity and
+                         identity in option.casefold()),
                         None,
                     )
                     if matching is None:
