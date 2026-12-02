@@ -25,7 +25,7 @@
 <main class="wrap hidden" id="workspace">
 <div class="metrics" id="metrics"></div>
 <section class="sectionhead"><div><div class="eyebrow">Relationship map</div><h2>Candidate topology</h2></div><span class="tag">Not live network telemetry</span></section>
-<section class="panel graphpanel"><div class="graphhead"><div class="legend"><span><i class="dot" style="background:var(--cyan)"></i>LLDP</span><span><i class="dot" style="background:var(--violet)"></i>CDP</span><span><i class="dot" style="background:var(--green)"></i>Approved</span><span><i class="dot" style="background:var(--gold)"></i>Unresolved identity</span></div><span class="small" id="graphHint">Select a connection below to inspect its evidence.</span></div><svg id="graph" class="graph" viewBox="0 0 1000 460" role="img" aria-label="Evidence-linked topology candidate graph"></svg></section>
+<section class="panel graphpanel"><div class="graphhead"><div class="legend"><span><i class="dot" style="background:var(--cyan)"></i>LLDP</span><span><i class="dot" style="background:var(--violet)"></i>CDP</span><span><i class="dot" style="background:var(--green)"></i>Approved</span><span><i class="dot" style="background:var(--gold)"></i>Unresolved identity</span><span><i class="dot" style="background:var(--red)"></i>Conflict requires review</span></div><span class="small" id="graphHint">Select a connection below to inspect its evidence.</span></div><svg id="graph" class="graph" viewBox="0 0 1000 460" role="img" aria-label="Evidence-linked topology candidate graph"></svg></section>
 <div class="grid2">
 <section><div class="sectionhead"><h2>Discovered device candidates</h2><span class="tag" id="nodeCount">0</span></div><div class="list" id="nodes"></div></section>
 <section><div class="sectionhead"><h2>Unresolved neighbour identities</h2><span class="tag warn" id="unresolvedCount">0</span></div><div class="list" id="unresolved"></div></section>
@@ -129,7 +129,7 @@ var action=text("div",null,"actions"),save=text("button","Record conflict resolu
 save.addEventListener("click",function(){
 if(!reviewerReady()||!choice.value||reason.value.trim().length<12){$("reviewStatus").textContent="Conflict resolution requires reviewer attestation, a decision and a rationale of at least 12 characters.";return;}
 var record={decision:choice.value,reason:reason.value.trim(),reviewer:$("reviewer").value.trim(),authority_reference:$("authref").value.trim(),recorded_at:new Date().toISOString(),evidence_refs:arr(c.evidence_refs)};
-state.conflictResolutions[c.id]=record;
+state.conflictResolutions[c.id]=record;state.reviewIdentity=state.reviewIdentity||{reviewer:record.reviewer,authority_reference:record.authority_reference};
 if(choice.value==="reject_candidates"){state.proposal.link_candidates.filter(function(l){return arr(l.conflicts).indexOf(c.id)!==-1;}).forEach(function(l){state.linkDecisions[l.id]="rejected";state.reviewEvents.push({candidate_link_id:l.id,decision:"rejected_due_to_conflict",conflict_id:c.id,reason:record.reason,reviewer:record.reviewer,authority_reference:record.authority_reference,recorded_at:record.recorded_at,endpoints:arr(l.endpoints),evidence:arr(l.observations)});});}
 state.reviewEvents.push({event_type:"observation_conflict_resolution",conflict_id:c.id,decision:record.decision,reason:record.reason,reviewer:record.reviewer,authority_reference:record.authority_reference,recorded_at:record.recorded_at,evidence_refs:record.evidence_refs});
 renderConflicts();renderLinks();renderGraph();renderSummary();
