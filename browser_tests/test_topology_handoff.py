@@ -94,7 +94,24 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 ):
                     field.fill(value)
                 approve = link.get_by_role("button", name="Approve connection")
-                self.assertTrue(approve.is_enabled())
+                self.assertTrue(
+                    approve.is_enabled(),
+                    "Approval stayed disabled. Link card: "
+                    + link.inner_text()
+                    + " | reviewer: " + page.locator("#reviewStatus").inner_text()
+                    + " | included nodes: "
+                    + " ; ".join(
+                        cards.nth(i).inner_text()
+                        for i in range(cards.count())
+                    )
+                    + " | unresolved: "
+                    + " ; ".join(
+                        unresolved_cards.nth(i).inner_text()
+                        for i in range(unresolved_cards.count())
+                    )
+                    + " | field values: "
+                    + repr(fields.evaluate_all("(els) => els.map((e) => e.value)"))
+                )
                 approve.click()
                 self.assertTrue(page.locator("#exportTopology").is_enabled())
                 self.assertTrue(page.locator("#exportAudit").is_enabled())
