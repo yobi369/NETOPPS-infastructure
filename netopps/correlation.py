@@ -30,7 +30,7 @@ def _private_target(value: Any) -> str:
         address = ipaddress.ip_address(value)
     except ValueError as exc:
         raise CorrelationError("observation target must be a numeric private IP") from exc
-    if address.is_private is False or address.is_loopback or address.is_link_local or address.is_multicast:
+    if address.is_loopback or address.is_link_local or address.is_multicast or address.is_unspecified:
         raise CorrelationError("observation target must be a usable private management IP")
     if isinstance(address, ipaddress.IPv4Address):
         allowed = any(address in ipaddress.ip_network(cidr) for cidr in (
