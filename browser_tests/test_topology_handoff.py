@@ -42,6 +42,11 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
     def test_review_exports_simulation_topology_and_audit(self) -> None:
         proposal = correlate_observations(json.loads(BUNDLE.read_text(encoding="utf-8")))
         self.assertEqual(len(proposal["link_candidates"]), 1)
+        rejected_candidate = json.loads(json.dumps(proposal["link_candidates"][0]))
+        rejected_candidate["id"] = "candidate-link-rejected"
+        pending_candidate = json.loads(json.dumps(proposal["link_candidates"][0]))
+        pending_candidate["id"] = "candidate-link-pending"
+        proposal["link_candidates"].extend([rejected_candidate, pending_candidate])
         with TemporaryDirectory() as temp:
             proposal_file = Path(temp) / "proposal.json"
             topology_file = Path(temp) / "topology.json"
@@ -120,6 +125,11 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                     + repr(fields.evaluate_all("(els) => els.map((e) => e.value)"))
                 )
                 approve.click()
+                link_cards = page.locator("#links article")
+                self.assertEqual(link_cards.count(), 3)
+                rejected_card = link_cards.nth(1)
+                rejected_card.get_by_role("button", name="Reject candidate").click()
+                # The third candidate remains pending and must not leak into export.
                 self.assertTrue(page.locator("#exportTopology").is_enabled())
                 self.assertTrue(page.locator("#exportAudit").is_enabled())
 
@@ -137,6 +147,8 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             topology = NetworkTopology.from_dict(topology_data)
             self.assertEqual(len(topology.node_ids), 2)
             self.assertEqual(len(topology.link_ids), 1)
+            self.assertNotIn("candidate-link-rejected", topology.link_ids)
+            self.assertNotIn("candidate-link-pending", topology.link_ids)
             route = topology.shortest_path(*topology.node_ids)
             self.assertIsNotNone(route)
             self.assertEqual(route["links"], list(topology.link_ids))
@@ -146,8 +158,11 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             self.assertEqual(audit["reviewer"], "NETOPPS Browser Test Reviewer")
             self.assertEqual(audit["authority_reference"], "TEST-CHANGE-2026-001")
             self.assertTrue(audit["attestation_recorded"])
-            self.assertEqual(len(audit["review_events"]), 1)
+            self.assertEqual(len(audit["review_events"]), 2)
             self.assertEqual(audit["review_events"][0]["decision"], "approved")
+            self.assertEqual(audit["review_events"][1]["decision"], "rejected")
+            self.assertEqual(audit["link_decisions"]["candidate-link-rejected"], "rejected")
+            self.assertNotIn("candidate-link-pending", audit["link_decisions"])
 
 
 if __name__ == "__main__":
