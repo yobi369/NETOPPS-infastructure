@@ -100,6 +100,14 @@ function linkReady(l){return linkBlockers(l).length===0;}
 function evidenceText(l){return arr(l.observations).map(function(o){return "obs "+o.observation_index+" / row "+o.row_index+" · "+(o.local_interface||"local ifIndex unavailable")+" ↔ "+(o.remote_port||"remote port unavailable");}).join(" | ");}
 function buildLinkCard(l){var card=text("article",null,"item"+(state.selectedLink===l.id?" selected":""));var ep=effectiveLink(l),m=linkMeta(l),decision=state.linkDecisions[l.id]||"pending";var title=text("div",null,"itemhead");var left=text("div");left.append(text("h3",l.id+" · "+ep.a+" ↔ "+ep.b));left.append(text("p",arr(l.protocols).join(" + ").toUpperCase()+" · "+(l.confidence||"reported")+" · "+(l.resolution||"unresolved")));title.append(left);title.append(text("span",decision.toUpperCase(),"tag "+(decision==="approved"?"good":decision==="rejected"?"bad":"warn")));card.append(title);
 card.append(text("p",evidenceText(l)||"No row-level evidence references supplied."));
+var freshness=l.evidence_summary||{};
+var freshnessLabel=freshness.freshness_state||"not_assessed";
+var age=freshness.oldest_age_seconds;
+var ageLabel=age===null||age===undefined?"age unavailable":(age<0?Math.abs(age)+" seconds in the future":Math.floor(age/86400)+"d "+Math.floor((age%86400)/3600)+"h old");
+var freshnessText=freshness.freshness_assessed
+?("Evidence freshness: "+freshnessLabel.toUpperCase()+" · oldest observation "+ageLabel+" · confidence index "+freshness.confidence_index+" (heuristic, not probability). "+(freshnessLabel==="stale"||freshnessLabel==="future_timestamp"?"Review timestamp/source quality; this does not mean the link is disconnected.":"Freshness does not prove physical connectivity."))
+:"Evidence freshness: NOT ASSESSED · rerun netopps-correlate with an explicit --reference-time to calculate age and decay.";
+card.append(text("p",freshnessText,"small"));
 var fields=text("div",null,"rowfields");addField(fields,"Local interface (reviewed)",m.local_interface,function(v){m.local_interface=v;refreshLinkState();});addField(fields,"Remote interface (reviewed)",m.remote_interface,function(v){m.remote_interface=v;refreshLinkState();});addField(fields,"Latency (ms) — measured / approved",m.latency_ms,function(v){m.latency_ms=v;refreshLinkState();}, "number");addField(fields,"Capacity (Mbps) — measured / approved",m.capacity_mbps,function(v){m.capacity_mbps=v;refreshLinkState();}, "number");card.append(fields);
 var blockers=linkBlockers(l);var status=text("p",blockers.length?"Blocked: "+blockers.join("; "):"Ready for reviewer decision","small");
 card.append(status);

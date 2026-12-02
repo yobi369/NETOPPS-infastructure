@@ -220,6 +220,66 @@ class ObservationCorrelationTests(unittest.TestCase):
         with self.assertRaisesRegex(CorrelationError, "verification_state"):
             correlate_observations(self.bundle([bad]))
 
+    def test_explicit_reference_time_classifies_fresh_ageing_and_stale_evidence(self):
+        fresh = copy.deepcopy(self.lldp)
+        fresh["observed_at"] = "2026-12-02T09:45:00+00:00"
+        ageing = copy.deepcopy(self.lldp)
+        ageing["observed_at"] = "2026-12-02T08:00:00+00:00"
+        stale = copy.deepcopy(self.lldp)
+        stale["observed_at"] = "2026-11-30T08:00:00+00:00"
+        reference = "2026-12-02T10:00:00+00:00"
+
+        fresh_result = correlate_observations(self.bundle([fresh]), reference_time=reference)
+        fresh_link = fresh_result["link_candidates"][0]
+        self.assertEqual(fresh_link["evidence_summary"]["freshness_state"], "fresh")
+        self.assertEqual(fresh_link["observations"][0]["age_seconds"], 900)
+        self.assertEqual(fresh_link["evidence_summary"]["confidence_decay_factor"], 1.0)
+
+        ageing_result = correlate_observations(self.bundle([ageing]), reference_time=reference)
+        ageing_link = ageing_result["link_candidates"][0]
+        self.assertEqual(ageing_link["evidence_summary"]["freshness_state"], "ageing")
+        self.assertEqual(ageing_link["evidence_summary"]["confidence_decay_factor"], 0.75)
+
+        stale_result = correlate_observations(self.bundle([stale]), reference_time=reference)
+        stale_link = stale_result["link_candidates"][0]
+        self.assertEqual(stale_link["evidence_summary"]["freshness_state"], "stale")
+        self.assertEqual(stale_link["evidence_summary"]["confidence_decay_factor"], 0.4)
+        self.assertEqual(stale_link["evidence_summary"]["confidence_assessment"], "low")
+        self.assertEqual(stale_link["topology_effect"], "none_until_operator_review")
+        self.assertEqual(stale_result["candidate_link_count"], 1)
+        self.assertIn("not link-state evidence", " ".join(
+            stale_link["evidence_summary"]["confidence_basis"]
+        ))
+
+    def test_future_observations_are_flagged_and_decayed_not_rejected(self):
+        future = copy.deepcopy(self.lldp)
+        future["observed_at"] = "2026-12-02T11:00:00+00:00"
+        result = correlate_observations(
+            self.bundle([future]), reference_time="2026-12-02T10:00:00+00:00"
+        )
+        link = result["link_candidates"][0]
+        self.assertEqual(link["observations"][0]["freshness_state"], "future_timestamp")
+        self.assertEqual(link["observations"][0]["age_seconds"], -3600)
+        self.assertEqual(link["evidence_summary"]["confidence_decay_factor"], 0.5)
+
+    def test_freshness_is_not_assessed_without_explicit_reference_time(self):
+        result = correlate_observations(self.bundle([self.lldp]))
+        summary = result["link_candidates"][0]["evidence_summary"]
+        self.assertFalse(summary["freshness_assessed"])
+        self.assertEqual(summary["freshness_state"], "not_assessed")
+        self.assertIsNone(result["reference_time"])
+        self.assertIsNone(summary["oldest_age_seconds"])
+
+    def test_rejects_invalid_or_timezone_naive_reference_time(self):
+        for reference in ("not-a-date", "2026-12-02T10:00:00", None):
+            if reference is None:
+                continue
+            with (
+                self.subTest(reference=reference),
+                self.assertRaisesRegex(CorrelationError, "reference_time"),
+            ):
+                correlate_observations(self.bundle([self.lldp]), reference_time=reference)
+
     def test_output_is_deterministic(self):
         bundle = self.bundle([
             self.lldp, self.interfaces, self.switch_identity, self.router_identity,

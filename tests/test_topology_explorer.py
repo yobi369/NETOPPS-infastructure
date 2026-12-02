@@ -45,6 +45,14 @@ class TopologyExplorerContractTests(unittest.TestCase):
         ):
             self.assertIn(required, self.html)
 
+    def test_evidence_freshness_is_visible_without_implying_disconnection(self):
+        for required in (
+            "Evidence freshness:", "freshnessLabel.toUpperCase()", "NOT ASSESSED",
+            "this does not mean the link is disconnected",
+            "explicit --reference-time",
+        ):
+            self.assertIn(required, self.html)
+
     def test_export_uses_existing_simulation_topology_contract(self):
         self.assertIn("schema_version:1,nodes:nodes,links:links", self.html)
         self.assertIn("enabled:true", self.html)

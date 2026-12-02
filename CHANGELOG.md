@@ -144,3 +144,13 @@ All notable changes to NETOPPS are documented here. This project currently uses 
 - Added deterministic recovery priorities based on declared criticality and dependency weights, plus an executive assessment summary.
 - Added the `resilience-report` CLI, regression tests, and documented model assumptions and limitations.
 - Recommendations are planning hypotheses; no physical independence, successful failover, restoration time, or live state is claimed.
+
+
+## Unreleased — Evidence freshness and confidence decay
+
+- Added an explicit timezone-aware `--reference-time` to observation correlation so freshness calculations are reproducible and do not silently use the host clock.
+- Classified neighbour evidence as fresh, ageing, stale, or future-dated and retained original timestamps and provenance.
+- Added conservative confidence decay factors and a clearly non-probabilistic heuristic confidence index.
+- Displayed freshness state and observation age in the local topology explorer.
+- Kept stale and future-dated candidates reviewable; freshness never marks a link disconnected or automatically approves/rejects/removes a candidate.
+- Added deterministic unit and Chromium browser regression coverage and documented the freshness policy.
