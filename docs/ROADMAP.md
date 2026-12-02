@@ -144,3 +144,16 @@ Acceptance: pilot records identify approved scope and input versions; evidence a
 - [ ] Perform browser-level accessibility, cross-browser and security testing with representative sanitized observation bundles.
 
 Acceptance: proposal files remain in the browser; no network requests or uploads are made by the explorer; device-reported strings are rendered as text; no candidate is automatically approved; simulation export includes only approved links and declared metrics. The current static viewer records a local reviewer attestation but does not authenticate identity or enforce institutional permissions. Real device and topology accuracy still require authorized lab validation.
+
+
+## Phase 11 — End-to-end topology-to-simulation validation
+
+- [x] Add a sanitized synthetic SNMP observation bundle covering system identity, IF-MIB interfaces, and reciprocal LLDP observations.
+- [x] Document the collector → correlation → visual review → simulation CLI workflow and its trust boundaries.
+- [x] Add an explicitly synthetic reviewed-topology fixture using the existing NetworkTopology schema.
+- [x] Add automated handoff tests for correlation evidence, unverified proposal state, simulation parsing, shortest-path execution, and required link metrics.
+- [ ] Run representative sanitized browser fixtures through the deployed explorer and verify exported JSON against the CLI.
+- [ ] Validate with authorized lab devices and independently measured interface/link metrics.
+- [ ] Replace local reviewer attestation with institution-backed identity, authorization and durable audit storage before operational approval.
+
+Acceptance: the observation correlator never marks a proposal simulation-ready; only a separately reviewed topology file enters NetworkTopology; the simulation engine rejects missing/invalid metrics; synthetic values are explicitly identified and never presented as field measurements.
