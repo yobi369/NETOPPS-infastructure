@@ -64,9 +64,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 self.assertEqual(cards.count(), 2)
                 for index in range(cards.count()):
                     checkbox = cards.nth(index).locator("label.checkline input[type='checkbox']")
-                    checkbox.evaluate(
-                        "(el) => { el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); }"
-                    )
+                    checkbox.check()
                     self.assertTrue(checkbox.is_checked(), f"Device card {index} was not included")
                 self.assertEqual(
                     page.locator("#metrics .metric strong").nth(1).inner_text(),
