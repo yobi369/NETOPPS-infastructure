@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "nodes": [
+    {
+      "id": "lab-edge-a",
+      "role": "router",
+      "site": "synthetic-lab"
+    },
+    {
+      "id": "lab-access-b",
+      "role": "switch",
+      "site": "synthetic-lab"
+    }
+  ],
+  "links": [
+    {
+      "id": "lab-edge-a-to-access-b",
+      "source": "lab-edge-a",
+      "target": "lab-access-b",
+      "latency_ms": 1.25,
+      "capacity_mbps": 1000,
+      "enabled": true
+    }
+  ]
+}

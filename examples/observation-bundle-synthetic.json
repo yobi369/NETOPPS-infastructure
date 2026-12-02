@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "observations": [
+    {
+      "schema_version": 1,
+      "source": "snmpv3",
+      "target": "192.168.50.1",
+      "object_type": "network-device-system-identity",
+      "observed_at": "2026-12-02T09:00:00+03:00",
+      "confidence": "reported",
+      "verification_state": "unverified",
+      "values": {
+        "sysName": "lab-edge-a",
+        "sysDescr": "Synthetic router observation",
+        "sysObjectID": "1.3.6.1.4.1.99999.1"
+      },
+      "inventory_effect": "none"
+    },
+    {
+      "schema_version": 1,
+      "source": "snmpv3",
+      "target": "192.168.50.2",
+      "object_type": "network-device-system-identity",
+      "observed_at": "2026-12-02T09:00:02+03:00",
+      "confidence": "reported",
+      "verification_state": "unverified",
+      "values": {
+        "sysName": "lab-access-b",
+        "sysDescr": "Synthetic switch observation",
+        "sysObjectID": "1.3.6.1.4.1.99999.2"
+      },
+      "inventory_effect": "none"
+    },
+    {
+      "schema_version": 1,
+      "source": "snmpv3",
+      "target": "192.168.50.1",
+      "object_type": "network-interface",
+      "observed_at": "2026-12-02T09:00:03+03:00",
+      "confidence": "reported",
+      "verification_state": "unverified",
+      "values": {
+        "interfaces": [
+          {
+            "if_index": 7,
+            "description": "GigabitEthernet0/1",
+            "physical_address": "00:11:22:33:44:55",
+            "admin_status": "1",
+            "oper_status": "1"
+          }
+        ]
+      },
+      "inventory_effect": "none"
+    },
+    {
+      "schema_version": 1,
+      "source": "snmpv3",
+      "target": "192.168.50.2",
+      "object_type": "network-interface",
+      "observed_at": "2026-12-02T09:00:04+03:00",
+      "confidence": "reported",
+      "verification_state": "unverified",
+      "values": {
+        "interfaces": [
+          {
+            "if_index": 3,
+            "description": "GigabitEthernet0/3",
+            "physical_address": "00:aa:bb:cc:dd:ee",
+            "admin_status": "1",
+            "oper_status": "1"
+          }
+        ]
+      },
+      "inventory_effect": "none"
+    },
+    {
+      "schema_version": 1,
+      "source": "snmpv3",
+      "target": "192.168.50.1",
+      "object_type": "network-lldp-neighbor",
+      "observed_at": "2026-12-02T09:00:05+03:00",
+      "confidence": "reported",
+      "verification_state": "unverified",
+      "values": {
+        "protocol": "lldp",
+        "truncated": false,
+        "neighbors": [
+          {
+            "table_index": [
+              10,
+              7,
+              1
+            ],
+            "chassis_id": "00:aa:bb:cc:dd:ee",
+            "system_name": "LAB-ACCESS-B",
+            "port_id": "Gi0/3"
+          }
+        ]
+      },
+      "inventory_effect": "none"
+    },
+    {
+      "schema_version": 1,
+      "source": "snmpv3",
+      "target": "192.168.50.2",
+      "object_type": "network-lldp-neighbor",
+      "observed_at": "2026-12-02T09:00:06+03:00",
+      "confidence": "reported",
+      "verification_state": "unverified",
+      "values": {
+        "protocol": "lldp",
+        "truncated": false,
+        "neighbors": [
+          {
+            "table_index": [
+              10,
+              3,
+              1
+            ],
+            "chassis_id": "00:11:22:33:44:55",
+            "system_name": "LAB-EDGE-A",
+            "port_id": "Gi0/1"
+          }
+        ]
+      },
+      "inventory_effect": "none"
+    }
+  ]
+}
