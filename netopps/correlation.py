@@ -408,6 +408,7 @@ def correlate_observations(document: Any, *, reference_time: str | None = None) 
             "confidence_decay_factor": decay_factor,
             "freshness_state": freshness_state,
             "freshness_assessed": reference_timestamp is not None,
+            "oldest_age_seconds": max((item["age_seconds"] for item in candidate["observations"] if item["age_seconds"] is not None), default=None),
             "freshness_policy": {
                 "fresh_max_age_seconds": 3600,
                 "ageing_max_age_seconds": 86400,
