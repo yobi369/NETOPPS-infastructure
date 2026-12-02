@@ -189,6 +189,90 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             )
 
 
+    def test_conflicts_block_approval_until_reviewer_resolution(self) -> None:
+        proposal = correlate_observations(json.loads(BUNDLE.read_text(encoding="utf-8")))
+        candidate = proposal["link_candidates"][0]
+        conflict_id = "conflict:test:00001"
+        candidate["conflicts"] = [conflict_id]
+        candidate["conflict_state"] = "detected_requires_review"
+        proposal["observation_conflicts"] = [{
+            "id": conflict_id,
+            "type": "inconsistent_remote_interface_claim",
+            "severity": "review_required",
+            "protocol": "lldp",
+            "local_device_id": candidate["endpoints"][0],
+            "local_if_index": 7,
+            "reported_remote_ports": ["Gi0/24", "Gi0/25"],
+            "evidence_refs": [{"observation_index": 0, "row_index": 0}],
+            "description": "Repeated observations disagree about the remote port.",
+        }]
+        with TemporaryDirectory() as temp:
+            proposal_file = Path(temp) / "proposal.json"
+            audit_file = Path(temp) / "audit.json"
+            proposal_file.write_text(json.dumps(proposal), encoding="utf-8")
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page(accept_downloads=True)
+                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.locator("#file").set_input_files(str(proposal_file))
+                page.locator("#reviewer").fill("Conflict Review Tester")
+                page.locator("#authref").fill("TEST-CONFLICT-001")
+                page.locator("#attest").check()
+                for checkbox in page.locator("#nodes label.checkline input").all():
+                    checkbox.check()
+                for card in page.locator("#unresolved article").all():
+                    reported = card.locator("p").first.inner_text()
+                    identity = reported.split(": ", 1)[-1].strip().casefold()
+                    selector = card.locator("select")
+                    options = selector.locator("option").all_text_contents()
+                    matching = next(
+                        (option for option in options if identity and identity in option.casefold()),
+                        None,
+                    )
+                    if matching is None:
+                        available = [option for option in options if option.strip()]
+                        self.assertTrue(available, "Expected a candidate device to map the unresolved claim")
+                        matching = available[0]
+                    selector.select_option(label=matching)
+                link = page.locator("#links article").first
+                fields = link.locator(".rowfields input")
+                for field, value in zip(
+                    [fields.nth(i) for i in range(4)],
+                    ["GigabitEthernet0/1", "Gi0/24", "1.0", "1000"],
+                ):
+                    field.fill(value)
+                approve = link.get_by_role("button", name="Approve connection")
+                self.assertFalse(approve.is_enabled(), "A conflicted candidate must not be approvable")
+                self.assertIn("conflict", link.inner_text().casefold())
+                conflict = page.locator("#conflicts article").first
+                self.assertIn("Gi0/25", conflict.inner_text())
+                conflict.locator("select").select_option("keep_candidate")
+                conflict.locator("input").fill(
+                    "Reviewed source rows; selected the corroborated remote interface."
+                )
+                conflict.get_by_role("button", name="Record conflict resolution").click()
+                approve = page.locator("#links article").first.get_by_role(
+                    "button", name="Approve connection"
+                )
+                self.assertTrue(approve.is_enabled(), "Explicit resolution should unblock review")
+                approve.click()
+                self.assertTrue(page.locator("#exportTopology").is_enabled())
+                with page.expect_download() as download:
+                    page.locator("#exportAudit").click()
+                download.value.save_as(str(audit_file))
+                browser.close()
+            audit = json.loads(audit_file.read_text(encoding="utf-8"))
+            self.assertIn(conflict_id, audit["conflict_resolutions"])
+            self.assertEqual(
+                audit["conflict_resolutions"][conflict_id]["decision"],
+                "keep_candidate",
+            )
+            self.assertTrue(
+                any(event.get("event_type") == "observation_conflict_resolution"
+                    for event in audit["review_events"])
+            )
+
+
 
 if __name__ == "__main__":
     unittest.main()
