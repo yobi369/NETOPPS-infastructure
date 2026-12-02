@@ -135,7 +135,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             rows = values.get("neighbors")
             if not isinstance(rows, list) or len(rows) > 128:
                 raise CorrelationError(f"observations[{index}] contains an invalid neighbor list")
-            if values.get("truncated") not in {True, False}:
+            if type(values.get("truncated")) is not bool:
                 raise CorrelationError(f"observations[{index}] has an invalid truncation flag")
             for row_number, row in enumerate(rows):
                 if not isinstance(row, dict):
