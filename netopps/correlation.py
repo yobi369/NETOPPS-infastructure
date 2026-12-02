@@ -193,7 +193,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
                 remote_identity = candidate["identity"]
             else:
                 remote_id = _stable_remote_id(candidate["protocol"], candidate["identity"])
-                resolution = "unresolved_ambiguous_name" if len(matches) > 1 else "unresolved_no_identity_match"
+                resolution = ("unresolved_ambiguous_name" if len(matches) > 1 else "self_reference_unresolved" if matches and target in matches else "unresolved_no_identity_match")
                 remote_identity = candidate["identity"]
                 if remote_id not in nodes:
                     nodes[remote_id] = {
