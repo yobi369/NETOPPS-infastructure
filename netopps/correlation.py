@@ -351,10 +351,12 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             "earliest_observed_at": min(item["observed_at"] for item in candidate["observations"]),
             "reported_only": all(item["confidence"] == "reported" and item["verification_state"] == "unverified" for item in candidate["observations"]),
             "confidence_assessment": (
+                "low" if candidate["conflicts"] else
                 "moderate" if candidate["resolution"] == "matched_unique_reported_name"
                 and len(candidate["observations"]) >= 2 else "low"
             ),
             "confidence_basis": (
+                ["conflicting observations require reviewer resolution"] if candidate["conflicts"] else
                 ["unique reported-name match", "multiple timestamped neighbour observations"]
                 if candidate["resolution"] == "matched_unique_reported_name"
                 and len(candidate["observations"]) >= 2
@@ -377,6 +379,8 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         "neighbor_row_count": neighbor_count,
         "neighbor_rows_without_identity": rejected_count,
         "candidate_link_count": len(link_candidates),
+        "observation_conflict_count": len(observation_conflicts),
+        "observation_conflicts": observation_conflicts,
         "nodes": [nodes[key] for key in sorted(nodes)],
         "link_candidates": link_candidates,
         "readiness": {
