@@ -265,6 +265,83 @@ def correlate_observations(document: Any) -> dict[str, Any]:
                 group["resolution"] = "mixed_resolution_requires_review"
 
     link_candidates = sorted(edge_groups.values(), key=lambda item: item["id"])
+
+    # Surface contradictory neighbour claims without deciding which report is true.
+    # Conflicts are scoped to the same protocol and local interface so LLDP/CDP
+    # observations and distinct physical interfaces remain independently reviewable.
+    conflict_groups: dict[tuple[str, str, int], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for candidate in link_candidates:
+        for evidence in candidate["observations"]:
+            table_index = evidence["table_index"]
+            local_if_index = table_index[1] if evidence["object_type"] == "network-lldp-neighbor" else table_index[0]
+            conflict_groups[(("lldp" if evidence["object_type"] == "network-lldp-neighbor" else "cdp"), evidence["local_device_id"], local_if_index)].append((candidate, evidence))
+
+    observation_conflicts: list[dict[str, Any]] = []
+    for (protocol, local_device_id, local_if_index), entries in sorted(conflict_groups.items()):
+        remote_ids = sorted({next(endpoint for endpoint in candidate["endpoints"] if endpoint != local_device_id)
+                             for candidate, _ in entries})
+        if len(remote_ids) > 1:
+            conflict = {
+                "id": f"conflict:neighbor-identity:{len(observation_conflicts) + 1:05d}",
+                "type": "competing_neighbor_identity_on_local_interface",
+                "severity": "review_required",
+                "protocol": protocol,
+                "local_device_id": local_device_id,
+                "local_if_index": local_if_index,
+                "competing_remote_device_ids": remote_ids,
+                "evidence_refs": sorted({
+                    (evidence["observation_index"], evidence["row_index"])
+                    for _, evidence in entries
+                }),
+                "description": "The same local interface has observations naming different remote identities; neither claim is selected automatically.",
+            }
+            conflict["evidence_refs"] = [
+                {"observation_index": index, "row_index": row}
+                for index, row in conflict["evidence_refs"]
+            ]
+            observation_conflicts.append(conflict)
+            for candidate, _ in entries:
+                candidate.setdefault("conflicts", []).append(conflict["id"])
+
+        # Multiple remote-port values for one reported neighbour on one local
+        # interface are retained as a contradiction requiring operator review.
+        remote_port_groups: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+        for candidate, evidence in entries:
+            remote_id = next(endpoint for endpoint in candidate["endpoints"] if endpoint != local_device_id)
+            if evidence.get("remote_port"):
+                remote_port_groups[remote_id].append((candidate, evidence))
+        for remote_id, port_entries in sorted(remote_port_groups.items()):
+            ports = sorted({evidence["remote_port"].strip().casefold()
+                            for _, evidence in port_entries if evidence["remote_port"].strip()})
+            if len(ports) > 1:
+                conflict = {
+                    "id": f"conflict:remote-port:{len(observation_conflicts) + 1:05d}",
+                    "type": "inconsistent_remote_interface_claim",
+                    "severity": "review_required",
+                    "protocol": protocol,
+                    "local_device_id": local_device_id,
+                    "local_if_index": local_if_index,
+                    "remote_device_id": remote_id,
+                    "reported_remote_ports": sorted({
+                        evidence["remote_port"].strip()
+                        for _, evidence in port_entries if evidence["remote_port"].strip()
+                    }, key=str.casefold),
+                    "evidence_refs": [
+                        {"observation_index": index, "row_index": row}
+                        for index, row in sorted({
+                            (evidence["observation_index"], evidence["row_index"])
+                            for _, evidence in port_entries
+                        })
+                    ],
+                    "description": "Repeated observations disagree about the remote port reached through this local interface.",
+                }
+                observation_conflicts.append(conflict)
+                for candidate, _ in port_entries:
+                    candidate.setdefault("conflicts", []).append(conflict["id"])
+
+    for candidate in link_candidates:
+        candidate["conflicts"] = sorted(set(candidate.get("conflicts", [])))
+        candidate["conflict_state"] = "detected_requires_review" if candidate["conflicts"] else "none_detected"
     for candidate in link_candidates:
         candidate["protocols"].sort()
         candidate["evidence_summary"] = {
@@ -274,10 +351,12 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             "earliest_observed_at": min(item["observed_at"] for item in candidate["observations"]),
             "reported_only": all(item["confidence"] == "reported" and item["verification_state"] == "unverified" for item in candidate["observations"]),
             "confidence_assessment": (
+                "low" if candidate["conflicts"] else
                 "moderate" if candidate["resolution"] == "matched_unique_reported_name"
                 and len(candidate["observations"]) >= 2 else "low"
             ),
             "confidence_basis": (
+                ["conflicting observations require reviewer resolution"] if candidate["conflicts"] else
                 ["unique reported-name match", "multiple timestamped neighbour observations"]
                 if candidate["resolution"] == "matched_unique_reported_name"
                 and len(candidate["observations"]) >= 2
@@ -300,6 +379,8 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         "neighbor_row_count": neighbor_count,
         "neighbor_rows_without_identity": rejected_count,
         "candidate_link_count": len(link_candidates),
+        "observation_conflict_count": len(observation_conflicts),
+        "observation_conflicts": observation_conflicts,
         "nodes": [nodes[key] for key in sorted(nodes)],
         "link_candidates": link_candidates,
         "readiness": {
@@ -308,6 +389,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             "reason": "Neighbour claims remain unverified; link latency and capacity are not measured by these observations.",
             "required_review": [
                 "Resolve each remote identity against an institution-approved inventory or independent evidence.",
+                "Resolve every detected observation conflict before approving an affected connection.",
                 "Confirm both link endpoints and local/remote interface identifiers.",
                 "Measure or obtain approved latency and capacity values before creating simulation links.",
                 "Record reviewer, evidence source, timestamp, and approval outside this proposal.",

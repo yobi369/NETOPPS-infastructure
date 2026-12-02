@@ -36,3 +36,8 @@ Only approved links are exported. Rejected and pending links are excluded. Expor
 This is a static, local-only review interface. It records reviewer-supplied name, authority reference, timestamp and attestation in a downloadable audit file, but it does not authenticate the reviewer, verify permissions, provide tamper-resistant audit storage, or enforce institutional authorization. Do not treat the local attestation as an institutional approval record. Add institution-backed authentication and durable server-side authorization before operational use.
 
 The page renders device-reported values as text and does not upload or persist topology data. Use only authorized and sanitized evidence; network topology and interface identifiers are sensitive. No network devices are contacted or configured by this viewer.
+
+
+## Observation conflict handling
+
+The correlation report now surfaces contradictions without choosing a winning claim. It flags (1) different remote identities reported on the same local interface by the same discovery protocol, and (2) different remote port identifiers reported for the same local interface and remote identity. Each conflict includes its type, affected device/interface, severity, and observation-row references. Affected candidate links carry `conflict_state: detected_requires_review` and conflict IDs; their confidence assessment is capped at `low`. Conflicts are evidence discrepancies, not proof that a device or collector is wrong. Distinct protocols and distinct local interfaces are kept separate to avoid treating normal multi-neighbour or multi-link observations as contradictions. A reviewer must resolve each conflict against independent evidence before approving an affected connection.
