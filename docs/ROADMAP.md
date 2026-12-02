@@ -130,3 +130,17 @@ Acceptance: customer-facing material accurately reflects the current local CLI a
 - [ ] Validate the workflow with an authorized institutional partner and reviewer.
 
 Acceptance: pilot records identify approved scope and input versions; evidence and assumptions remain distinguishable; baseline input hashes detect drift; candidate comparisons use the same scope; sensitive data remains within the institution-approved environment; no unsupported hosted, live-monitoring or automated-control capability is implied.
+
+
+## Phase 10 — Visual topology review and simulation handoff
+
+- [x] Add a browser-based, local-only graph view for saved observation-correlation proposals.
+- [x] Display discovered device candidates, unresolved neighbour identities, LLDP/CDP candidate links, evidence references and available IF-MIB interface details.
+- [x] Allow reviewers to map unresolved claims to a discovered candidate without silently authenticating or promoting that claim.
+- [x] Record per-link approve/reject decisions with reviewer name, authority reference, timestamp and explicit attestation.
+- [x] Gate simulation export on included endpoint nodes, reviewed local/remote interface identifiers, and explicit finite latency/capacity inputs.
+- [x] Export only approved links in the existing schema-version-1 simulation topology format, with a separate review-audit export.
+- [ ] Add institution-backed authentication, durable approval records and server-side authorization before treating browser-recorded reviewer decisions as institutional approvals.
+- [ ] Perform browser-level accessibility, cross-browser and security testing with representative sanitized observation bundles.
+
+Acceptance: proposal files remain in the browser; no network requests or uploads are made by the explorer; device-reported strings are rendered as text; no candidate is automatically approved; simulation export includes only approved links and declared metrics. The current static viewer records a local reviewer attestation but does not authenticate identity or enforce institutional permissions. Real device and topology accuracy still require authorized lab validation.
