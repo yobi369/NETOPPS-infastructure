@@ -211,8 +211,9 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             endpoint_ids = tuple(sorted((local_id, remote_id)))
             local_port = candidate["local_interface"] or f"ifIndex:{candidate['local_if_index']}"
             remote_port = candidate["remote_port"]
-            key = (candidate["protocol"], endpoint_ids[0], endpoint_ids[1],
-                   "|".join(sorted((local_port, remote_port))))
+            # Group protocol evidence by device pair; retain every interface pairing as
+            # evidence instead of pretending unlike vendor port labels are identical.
+            key = (candidate["protocol"], endpoint_ids[0], endpoint_ids[1], "")
             group = edge_groups.setdefault(key, {
                 "id": f"candidate-link:{len(edge_groups) + 1:05d}",
                 "protocols": [], "endpoints": list(endpoint_ids),
