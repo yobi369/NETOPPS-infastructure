@@ -35,6 +35,16 @@ class TopologyExplorerContractTests(unittest.TestCase):
         for forbidden in ("fetch(", "XMLHttpRequest", "localStorage", "sessionStorage"):
             self.assertNotIn(forbidden, self.html)
 
+    def test_observation_conflicts_are_visible_and_block_export_until_resolved(self):
+        for required in (
+            'id="conflicts"', 'function renderConflicts()',
+            'conflict_resolutions:state.conflictResolutions',
+            'observation conflicts require explicit resolution',
+            'minimum 12 characters', 'reject_candidates',
+            'event_type:"observation_conflict_resolution"',
+        ):
+            self.assertIn(required, self.html)
+
     def test_export_uses_existing_simulation_topology_contract(self):
         self.assertIn("schema_version:1,nodes:nodes,links:links", self.html)
         self.assertIn("enabled:true", self.html)
