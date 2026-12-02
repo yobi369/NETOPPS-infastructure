@@ -62,12 +62,14 @@ def fake_pysnmp_module(get_handler, next_handler):
     module.next_cmd = next_handler
     module.usmAesCfb128Protocol = object()
     module.usmHMACSHAAuthProtocol = object()
-    return {
+    packages = {
         "pysnmp": types.ModuleType("pysnmp"),
         "pysnmp.hlapi": types.ModuleType("pysnmp.hlapi"),
         "pysnmp.hlapi.v3arch": types.ModuleType("pysnmp.hlapi.v3arch"),
-        "pysnmp.hlapi.v3arch.asyncio": module,
     }
+    for package in packages.values():
+        package.__path__ = []
+    return {**packages, "pysnmp.hlapi.v3arch.asyncio": module}
 
 
 class SnmpTransportTests(unittest.IsolatedAsyncioTestCase):
