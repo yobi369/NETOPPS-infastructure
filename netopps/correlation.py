@@ -53,7 +53,7 @@ def _stable_remote_id(protocol: str, identity: str) -> str:
     return f"neighbor:{protocol}:{digest}"
 
 
-def correlate_observations(document: Any) -> dict[str, Any]:
+def correlate_observations(document: Any, *, reference_time: str | None = None) -> dict[str, Any]:
     """Build a deterministic evidence-linked topology proposal from SNMP observations.
 
     Supported object types are system identity, IF-MIB interface, and LLDP/CDP
@@ -65,6 +65,16 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         raise CorrelationError("bundle must contain only schema_version and observations")
     if isinstance(document.get("schema_version"), bool) or document.get("schema_version") != 1:
         raise CorrelationError("schema_version must be the integer 1")
+    reference_timestamp = None
+    if reference_time is not None:
+        if not isinstance(reference_time, str):
+            raise CorrelationError("reference_time must be a timezone-aware ISO-8601 timestamp")
+        try:
+            reference_timestamp = datetime.fromisoformat(reference_time)
+        except ValueError as exc:
+            raise CorrelationError("reference_time must be a timezone-aware ISO-8601 timestamp") from exc
+        if reference_timestamp.tzinfo is None or reference_timestamp.utcoffset() is None:
+            raise CorrelationError("reference_time must include a timezone")
     observations = document.get("observations")
     if not isinstance(observations, list):
         raise CorrelationError("observations must be an array")
@@ -344,6 +354,38 @@ def correlate_observations(document: Any) -> dict[str, Any]:
         candidate["conflict_state"] = "detected_requires_review" if candidate["conflicts"] else "none_detected"
     for candidate in link_candidates:
         candidate["protocols"].sort()
+        freshness_factors = {"fresh": 1.0, "ageing": 0.75, "stale": 0.4, "future_timestamp": 0.5}
+        for evidence in candidate["observations"]:
+            if reference_timestamp is None:
+                evidence["freshness_state"] = "not_assessed"
+                evidence["age_seconds"] = None
+                evidence["confidence_decay_factor"] = 1.0
+                continue
+            observed_timestamp = datetime.fromisoformat(evidence["observed_at"])
+            age_seconds = (reference_timestamp - observed_timestamp).total_seconds()
+            if age_seconds < 0:
+                freshness_state = "future_timestamp"
+            elif age_seconds <= 3600:
+                freshness_state = "fresh"
+            elif age_seconds <= 86400:
+                freshness_state = "ageing"
+            else:
+                freshness_state = "stale"
+            evidence["freshness_state"] = freshness_state
+            evidence["age_seconds"] = round(age_seconds, 3)
+            evidence["confidence_decay_factor"] = freshness_factors[freshness_state]
+        candidate_freshness = [item["freshness_state"] for item in candidate["observations"]]
+        if reference_timestamp is None:
+            freshness_state = "not_assessed"
+        elif "future_timestamp" in candidate_freshness:
+            freshness_state = "future_timestamp"
+        elif "stale" in candidate_freshness:
+            freshness_state = "stale"
+        elif "ageing" in candidate_freshness:
+            freshness_state = "ageing"
+        else:
+            freshness_state = "fresh"
+        decay_factor = min(item["confidence_decay_factor"] for item in candidate["observations"])
         candidate["evidence_summary"] = {
             "observation_count": len(candidate["observations"]),
             "protocol_count": len(candidate["protocols"]),
@@ -351,17 +393,35 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             "earliest_observed_at": min(item["observed_at"] for item in candidate["observations"]),
             "reported_only": all(item["confidence"] == "reported" and item["verification_state"] == "unverified" for item in candidate["observations"]),
             "confidence_assessment": (
-                "low" if candidate["conflicts"] else
-                "moderate" if candidate["resolution"] == "matched_unique_reported_name"
-                and len(candidate["observations"]) >= 2 else "low"
+                "moderate" if (
+                    (0.6 if candidate["resolution"] == "matched_unique_reported_name"
+                     and len(candidate["observations"]) >= 2 and not candidate["conflicts"] else 0.35)
+                    * decay_factor
+                ) >= 0.45 else "low"
             ),
+            "confidence_index": round(
+                (0.25 if candidate["conflicts"] else
+                 0.6 if candidate["resolution"] == "matched_unique_reported_name"
+                 and len(candidate["observations"]) >= 2 else 0.35) * decay_factor, 3
+            ),
+            "confidence_index_is_probability": False,
+            "confidence_decay_factor": decay_factor,
+            "freshness_state": freshness_state,
+            "freshness_assessed": reference_timestamp is not None,
+            "freshness_policy": {
+                "fresh_max_age_seconds": 3600,
+                "ageing_max_age_seconds": 86400,
+                "decay_factors": freshness_factors,
+                "future_timestamp_handling": "flagged_and_decayed",
+            } if reference_timestamp is not None else None,
             "confidence_basis": (
                 ["conflicting observations require reviewer resolution"] if candidate["conflicts"] else
                 ["unique reported-name match", "multiple timestamped neighbour observations"]
                 if candidate["resolution"] == "matched_unique_reported_name"
-                and len(candidate["observations"]) >= 2
-                else ["identity unresolved or only one neighbour observation"]
-            ),
+                and len(candidate["observations"]) >= 2 else
+                ["identity unresolved or only one neighbour observation"]
+            ) + (["observation freshness reduces confidence; freshness is not link-state evidence"]
+                 if reference_timestamp is not None and decay_factor < 1.0 else []),
             "not_verified": True,
         }
         candidate["observations"].sort(
@@ -373,6 +433,7 @@ def correlate_observations(document: Any) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "mode": "observation-correlation-proposal",
+        "reference_time": reference_timestamp.isoformat() if reference_timestamp is not None else None,
         "source_observation_count": evidence_count,
         "device_node_count": sum(1 for node in nodes.values() if node["management_ip"]),
         "unresolved_neighbor_node_count": sum(1 for node in nodes.values() if not node["management_ip"]),
@@ -410,6 +471,7 @@ def main() -> int:
     )
     parser.add_argument("file", type=Path, help="JSON bundle with schema_version 1 and observations array")
     parser.add_argument("--output", type=Path, help="optional JSON output path")
+    parser.add_argument("--reference-time", help="explicit timezone-aware ISO-8601 time used for evidence freshness assessment; omitted means freshness is not assessed")
     args = parser.parse_args()
     try:
         with args.file.open("rb") as handle:
@@ -417,7 +479,7 @@ def main() -> int:
         if len(raw) > _MAX_INPUT_BYTES:
             raise CorrelationError(f"input exceeds {_MAX_INPUT_BYTES}-byte safety limit")
         document = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-        report = correlate_observations(document)
+        report = correlate_observations(document, reference_time=args.reference_time)
         rendered = json.dumps(report, indent=2, allow_nan=False) + "\n"
         if args.output:
             args.output.write_text(rendered, encoding="utf-8")
