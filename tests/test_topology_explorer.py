@@ -21,8 +21,8 @@ class TopologyExplorerContractTests(unittest.TestCase):
         for required in (
             "reviewerReady()", "endpointReady(", "local_interface",
             "remote_interface", "latency_ms", "capacity_mbps",
-            'state.linkDecisions[l.id]="approved"',
-            'state.linkDecisions[l.id]="rejected"',
+            'decide(l,"approved")',
+            'decide(l,"rejected")',
             "netopps-reviewed-topology.json",
             "netopps-topology-review-audit.json",
         ):
