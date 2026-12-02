@@ -47,7 +47,7 @@ class TopologyExplorerContractTests(unittest.TestCase):
 
     def test_evidence_freshness_is_visible_without_implying_disconnection(self):
         for required in (
-            "Evidence freshness:", "STALE", "NOT ASSESSED",
+            "Evidence freshness:", "freshnessLabel.toUpperCase()", "NOT ASSESSED",
             "this does not mean the link is disconnected",
             "explicit --reference-time",
         ):
