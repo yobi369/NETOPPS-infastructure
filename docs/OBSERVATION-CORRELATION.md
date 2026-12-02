@@ -62,3 +62,24 @@ SNMP sysName, LLDP chassis/port identifiers, CDP device IDs, interface descripti
 ## Safety boundary
 
 The correlator has no network I/O, no SNMP credentials, no configuration operations, no inventory mutation, and no automatic topology promotion. It marks all candidate links as `unverified` and `none_until_operator_review`. Real vendor/firmware behavior and topology accuracy still require authorized field validation.
+
+## Evidence freshness and confidence decay
+
+Freshness is assessed only when the caller supplies an explicit timezone-aware reference time. This avoids silently depending on the machine clock and makes reports reproducible:
+
+```sh
+netopps-correlate observations.json --reference-time 2026-12-02T12:00:00+00:00
+```
+
+The reference time is copied into the proposal. Each neighbour observation receives an age, freshness state and decay factor:
+
+| State | Age relative to reference time | Confidence factor |
+|---|---:|---:|
+| Fresh | 0–1 hour | 1.00 |
+| Ageing | More than 1 hour through 24 hours | 0.75 |
+| Stale | More than 24 hours | 0.40 |
+| Future timestamp | Observation is later than reference time | 0.50 |
+
+The candidate summary uses the most conservative state and smallest factor among its observations. A heuristic confidence index is also emitted; it is explicitly not a probability, link-health score, or proof of physical connectivity. Original observation timestamps and provenance remain unchanged. If no reference time is supplied, freshness is marked `not_assessed` and no decay is applied.
+
+Stale or future-dated evidence remains visible as a candidate and remains available for human review. Freshness alone never removes, disables, approves, or rejects a candidate and never means that a physical link is disconnected. Reviewers should investigate clock quality, collection delay, source provenance and obtain fresh observations where appropriate. These bands and factors are conservative review heuristics, not vendor protocol guarantees or a calibrated reliability model.
