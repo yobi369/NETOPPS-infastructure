@@ -46,8 +46,8 @@ class SnmpCollectionTests(unittest.IsolatedAsyncioTestCase):
         }
         env = {
             "NETOPPS_SNMP_USERNAME": "reader",
-            "NETOPPS_SNMP_AUTH_KEY": "auth-key-value",
-            "NETOPPS_SNMP_PRIVACY_KEY": "privacy-key-value",
+            "NETOPPS_SNMP_AUTH_KEY": "test-material-alpha",
+            "NETOPPS_SNMP_PRIVACY_KEY": "test-material-beta",
         }
         with (
             patch.dict(os.environ, env),
@@ -58,8 +58,8 @@ class SnmpCollectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["values"]["sysName"], "edge-01")
         self.assertEqual(report["verification_state"], "unverified")
         self.assertEqual(report["inventory_effect"], "none")
-        self.assertNotIn("auth-key-value", str(report))
-        self.assertNotIn("privacy-key-value", str(report))
+        self.assertNotIn("test-material-alpha", str(report))
+        self.assertNotIn("test-material-beta", str(report))
 
     async def test_requires_credentials_from_environment(self):
         with (
