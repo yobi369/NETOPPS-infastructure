@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import ipaddress
 import json
+import math
 import sys
 from collections import defaultdict
 from datetime import datetime
@@ -53,7 +54,64 @@ def _stable_remote_id(protocol: str, identity: str) -> str:
     return f"neighbor:{protocol}:{digest}"
 
 
-def correlate_observations(document: Any, *, reference_time: str | None = None) -> dict[str, Any]:
+
+_DEFAULT_FRESHNESS_POLICY = {
+    "schema_version": 1,
+    "policies": {
+        name: {
+            "fresh_max_age_seconds": 3600,
+            "ageing_max_age_seconds": 86400,
+            "decay_factors": {
+                "fresh": 1.0, "ageing": 0.75, "stale": 0.4,
+                "future_timestamp": 0.5,
+            },
+        }
+        for name in ("lldp", "cdp", "snmp")
+    },
+}
+
+
+def _validate_freshness_policy(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict) or set(value) != {"schema_version", "policies"}:
+        raise CorrelationError("freshness_policy must contain schema_version and policies")
+    if type(value["schema_version"]) is not int or value["schema_version"] != 1:
+        raise CorrelationError("freshness_policy schema_version must be integer 1")
+    policies = value["policies"]
+    if not isinstance(policies, dict) or set(policies) != {"lldp", "cdp", "snmp"}:
+        raise CorrelationError("freshness policies must define exactly lldp, cdp, and snmp")
+    validated = {"schema_version": 1, "policies": {}}
+    for source in ("lldp", "cdp", "snmp"):
+        policy = policies[source]
+        if not isinstance(policy, dict) or set(policy) != {
+            "fresh_max_age_seconds", "ageing_max_age_seconds", "decay_factors"
+        }:
+            raise CorrelationError(f"{source} freshness policy has an invalid shape")
+        fresh = policy["fresh_max_age_seconds"]
+        ageing = policy["ageing_max_age_seconds"]
+        if (type(fresh) is not int or type(ageing) is not int
+                or fresh < 0 or ageing <= fresh):
+            raise CorrelationError(f"{source} freshness thresholds must be non-negative integers with ageing greater than fresh")
+        factors = policy["decay_factors"]
+        if not isinstance(factors, dict) or set(factors) != {
+            "fresh", "ageing", "stale", "future_timestamp"
+        }:
+            raise CorrelationError(f"{source} decay_factors must define fresh, ageing, stale, and future_timestamp")
+        clean_factors = {}
+        for state in ("fresh", "ageing", "stale", "future_timestamp"):
+            factor = factors[state]
+            if (isinstance(factor, bool) or not isinstance(factor, (int, float))
+                    or not math.isfinite(factor) or not 0 <= factor <= 1):
+                raise CorrelationError(f"{source} decay factor {state} must be a finite number from 0 to 1")
+            clean_factors[state] = float(factor)
+        validated["policies"][source] = {
+            "fresh_max_age_seconds": fresh,
+            "ageing_max_age_seconds": ageing,
+            "decay_factors": clean_factors,
+        }
+    return validated
+
+
+def correlate_observations(document: Any, *, reference_time: str | None = None, freshness_policy: Any | None = None) -> dict[str, Any]:
     """Build a deterministic evidence-linked topology proposal from SNMP observations.
 
     Supported object types are system identity, IF-MIB interface, and LLDP/CDP
@@ -75,6 +133,11 @@ def correlate_observations(document: Any, *, reference_time: str | None = None) 
             raise CorrelationError("reference_time must be a timezone-aware ISO-8601 timestamp") from exc
         if reference_timestamp.tzinfo is None or reference_timestamp.utcoffset() is None:
             raise CorrelationError("reference_time must include a timezone")
+    policy_document = _validate_freshness_policy(
+        _DEFAULT_FRESHNESS_POLICY if freshness_policy is None else freshness_policy
+    )
+    policy_canonical = json.dumps(policy_document, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    policy_id = "freshness-policy:sha256:" + hashlib.sha256(policy_canonical.encode("utf-8")).hexdigest()
     observations = document.get("observations")
     if not isinstance(observations, list):
         raise CorrelationError("observations must be an array")
@@ -209,7 +272,10 @@ def correlate_observations(document: Any, *, reference_time: str | None = None) 
         nodes[device["id"]] = {
             "id": device["id"], "management_ip": target, "reported_names": names,
             "identity_state": "unverified", "evidence_refs": sorted(set(device["observation_refs"])),
-            "provenance": [provenance[index] for index in sorted(set(device["observation_refs"]))],
+            "provenance": [
+                {**provenance[index], "observation_index": index}
+                for index in sorted(set(device["observation_refs"]))
+            ],
             "interfaces": device["interfaces"],
         }
 
@@ -354,26 +420,51 @@ def correlate_observations(document: Any, *, reference_time: str | None = None) 
         candidate["conflict_state"] = "detected_requires_review" if candidate["conflicts"] else "none_detected"
     for candidate in link_candidates:
         candidate["protocols"].sort()
-        freshness_factors = {"fresh": 1.0, "ageing": 0.75, "stale": 0.4, "future_timestamp": 0.5}
+        policy_decisions = []
         for evidence in candidate["observations"]:
+            object_type = evidence["object_type"]
+            policy_source = ("lldp" if object_type == "network-lldp-neighbor"
+                             else "cdp" if object_type == "network-cdp-neighbor" else "snmp")
+            selected_policy = policy_document["policies"][policy_source]
+            factors = selected_policy["decay_factors"]
             if reference_timestamp is None:
-                evidence["freshness_state"] = "not_assessed"
-                evidence["age_seconds"] = None
-                evidence["confidence_decay_factor"] = 1.0
-                continue
-            observed_timestamp = datetime.fromisoformat(evidence["observed_at"])
-            age_seconds = (reference_timestamp - observed_timestamp).total_seconds()
-            if age_seconds < 0:
-                freshness_state = "future_timestamp"
-            elif age_seconds <= 3600:
-                freshness_state = "fresh"
-            elif age_seconds <= 86400:
-                freshness_state = "ageing"
+                freshness_state = "not_assessed"
+                age_seconds = None
+                decay_factor = 1.0
+                reason = "reference_time_not_supplied"
             else:
-                freshness_state = "stale"
+                observed_timestamp = datetime.fromisoformat(evidence["observed_at"])
+                age_seconds = (reference_timestamp - observed_timestamp).total_seconds()
+                if age_seconds < 0:
+                    freshness_state = "future_timestamp"
+                    reason = "observation_timestamp_after_reference_time"
+                elif age_seconds <= selected_policy["fresh_max_age_seconds"]:
+                    freshness_state = "fresh"
+                    reason = "age_within_fresh_threshold"
+                elif age_seconds <= selected_policy["ageing_max_age_seconds"]:
+                    freshness_state = "ageing"
+                    reason = "age_within_ageing_threshold"
+                else:
+                    freshness_state = "stale"
+                    reason = "age_exceeds_ageing_threshold"
+                decay_factor = factors[freshness_state]
             evidence["freshness_state"] = freshness_state
-            evidence["age_seconds"] = round(age_seconds, 3)
-            evidence["confidence_decay_factor"] = freshness_factors[freshness_state]
+            evidence["age_seconds"] = round(age_seconds, 3) if age_seconds is not None else None
+            evidence["confidence_decay_factor"] = decay_factor
+            evidence["freshness_policy_source"] = policy_source
+            evidence["freshness_policy_id"] = policy_id
+            evidence["freshness_policy_version"] = 1
+            evidence["freshness_decision_reason"] = reason
+            policy_decisions.append({
+                "observation_index": evidence["observation_index"],
+                "policy_source": policy_source,
+                "policy_id": policy_id,
+                "policy_version": 1,
+                "freshness_state": freshness_state,
+                "age_seconds": evidence["age_seconds"],
+                "decay_factor": decay_factor,
+                "reason": reason,
+            })
         candidate_freshness = [item["freshness_state"] for item in candidate["observations"]]
         if reference_timestamp is None:
             freshness_state = "not_assessed"
@@ -409,12 +500,9 @@ def correlate_observations(document: Any, *, reference_time: str | None = None) 
             "freshness_state": freshness_state,
             "freshness_assessed": reference_timestamp is not None,
             "oldest_age_seconds": max((item["age_seconds"] for item in candidate["observations"] if item["age_seconds"] is not None), default=None),
-            "freshness_policy": {
-                "fresh_max_age_seconds": 3600,
-                "ageing_max_age_seconds": 86400,
-                "decay_factors": freshness_factors,
-                "future_timestamp_handling": "flagged_and_decayed",
-            } if reference_timestamp is not None else None,
+            "freshness_policy_id": policy_id,
+            "freshness_policy_version": 1,
+            "freshness_policy_decisions": policy_decisions,
             "confidence_basis": (
                 ["conflicting observations require reviewer resolution"] if candidate["conflicts"] else
                 ["unique reported-name match", "multiple timestamped neighbour observations"]
@@ -431,10 +519,56 @@ def correlate_observations(document: Any, *, reference_time: str | None = None) 
     for node in nodes.values():
         node["evidence_refs"] = sorted(set(node.get("evidence_refs", [])))
 
+    # IF-MIB and system-identity records are SNMP evidence too. They are
+    # retained on device provenance rather than link candidates, but receive
+    # the same deterministic, source-specific policy audit.
+    for node in nodes.values():
+        decisions = []
+        for record in node.get("provenance", []):
+            if record["object_type"] in {"network-lldp-neighbor", "network-cdp-neighbor"}:
+                continue
+            selected_policy = policy_document["policies"]["snmp"]
+            if reference_timestamp is None:
+                state, age_seconds, factor = "not_assessed", None, 1.0
+                reason = "reference_time_not_supplied"
+            else:
+                observed_timestamp = datetime.fromisoformat(record["observed_at"])
+                age_seconds = (reference_timestamp - observed_timestamp).total_seconds()
+                if age_seconds < 0:
+                    state, reason = "future_timestamp", "observation_timestamp_after_reference_time"
+                elif age_seconds <= selected_policy["fresh_max_age_seconds"]:
+                    state, reason = "fresh", "age_within_fresh_threshold"
+                elif age_seconds <= selected_policy["ageing_max_age_seconds"]:
+                    state, reason = "ageing", "age_within_ageing_threshold"
+                else:
+                    state, reason = "stale", "age_exceeds_ageing_threshold"
+                factor = selected_policy["decay_factors"][state]
+            record.update({
+                "freshness_state": state,
+                "age_seconds": round(age_seconds, 3) if age_seconds is not None else None,
+                "confidence_decay_factor": factor,
+                "freshness_policy_source": "snmp",
+                "freshness_policy_id": policy_id,
+                "freshness_policy_version": 1,
+                "freshness_decision_reason": reason,
+            })
+            decisions.append({
+                "observation_index": record["observation_index"],
+                "policy_source": "snmp", "policy_id": policy_id, "policy_version": 1,
+                "freshness_state": state,
+                "age_seconds": record["age_seconds"], "decay_factor": factor,
+                "reason": reason,
+            })
+        if decisions:
+            node["freshness_policy_decisions"] = decisions
+
     return {
         "schema_version": 1,
         "mode": "observation-correlation-proposal",
         "reference_time": reference_timestamp.isoformat() if reference_timestamp is not None else None,
+        "freshness_policy": policy_document,
+        "freshness_policy_id": policy_id,
+        "freshness_policy_version": 1,
         "source_observation_count": evidence_count,
         "device_node_count": sum(1 for node in nodes.values() if node["management_ip"]),
         "unresolved_neighbor_node_count": sum(1 for node in nodes.values() if not node["management_ip"]),
@@ -473,6 +607,7 @@ def main() -> int:
     parser.add_argument("file", type=Path, help="JSON bundle with schema_version 1 and observations array")
     parser.add_argument("--output", type=Path, help="optional JSON output path")
     parser.add_argument("--reference-time", help="explicit timezone-aware ISO-8601 time used for evidence freshness assessment; omitted means freshness is not assessed")
+    parser.add_argument("--freshness-policy", type=Path, help="optional JSON policy file defining independent LLDP, CDP, and SNMP freshness thresholds")
     args = parser.parse_args()
     try:
         with args.file.open("rb") as handle:
@@ -480,7 +615,16 @@ def main() -> int:
         if len(raw) > _MAX_INPUT_BYTES:
             raise CorrelationError(f"input exceeds {_MAX_INPUT_BYTES}-byte safety limit")
         document = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-        report = correlate_observations(document, reference_time=args.reference_time)
+        policy = None
+        if args.freshness_policy:
+            with args.freshness_policy.open("rb") as handle:
+                policy_raw = handle.read(_MAX_INPUT_BYTES + 1)
+            if len(policy_raw) > _MAX_INPUT_BYTES:
+                raise CorrelationError(f"freshness policy exceeds {_MAX_INPUT_BYTES}-byte safety limit")
+            policy = json.loads(policy_raw.decode("utf-8"), object_pairs_hook=_unique_object)
+        report = correlate_observations(
+            document, reference_time=args.reference_time, freshness_policy=policy
+        )
         rendered = json.dumps(report, indent=2, allow_nan=False) + "\n"
         if args.output:
             args.output.write_text(rendered, encoding="utf-8")

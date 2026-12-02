@@ -280,6 +280,70 @@ class ObservationCorrelationTests(unittest.TestCase):
             ):
                 correlate_observations(self.bundle([self.lldp]), reference_time=reference)
 
+    def test_source_specific_freshness_policies_are_applied_and_audited(self):
+        from netopps.correlation import _DEFAULT_FRESHNESS_POLICY
+        policy = copy.deepcopy(_DEFAULT_FRESHNESS_POLICY)
+        policy["policies"]["lldp"]["fresh_max_age_seconds"] = 300
+        policy["policies"]["lldp"]["ageing_max_age_seconds"] = 600
+        policy["policies"]["cdp"]["fresh_max_age_seconds"] = 7200
+        policy["policies"]["cdp"]["ageing_max_age_seconds"] = 14400
+        policy["policies"]["snmp"]["fresh_max_age_seconds"] = 1800
+        policy["policies"]["snmp"]["ageing_max_age_seconds"] = 3600
+        cdp = observation("192.168.1.1", "network-cdp-neighbor",
+            {"protocol": "cdp", "truncated": False, "neighbors": [
+                {"table_index": [7, 1], "device_id": "switch-b", "device_port": "Gi0/2"}]})
+        cdp["observed_at"] = "2026-12-02T08:30:00+00:00"
+        lldp = copy.deepcopy(self.lldp)
+        lldp["observed_at"] = "2026-12-02T09:50:00+00:00"
+        interface = copy.deepcopy(self.interfaces)
+        interface["observed_at"] = "2026-12-02T09:45:00+00:00"
+        result = correlate_observations(self.bundle([lldp, cdp, interface]),
+            reference_time="2026-12-02T10:00:00+00:00", freshness_policy=policy)
+        evidence = [item for link in result["link_candidates"] for item in link["observations"]]
+        lldp_item = next(item for item in evidence if item["object_type"] == "network-lldp-neighbor")
+        cdp_item = next(item for item in evidence if item["object_type"] == "network-cdp-neighbor")
+        self.assertEqual(lldp_item["freshness_policy_source"], "lldp")
+        self.assertEqual(lldp_item["freshness_state"], "ageing")
+        self.assertEqual(lldp_item["freshness_decision_reason"], "age_within_ageing_threshold")
+        self.assertEqual(cdp_item["freshness_policy_source"], "cdp")
+        self.assertEqual(cdp_item["freshness_state"], "fresh")
+        self.assertEqual(cdp_item["age_seconds"], 5400)
+        self.assertEqual(cdp_item["freshness_policy_id"], result["freshness_policy_id"])
+        summary = result["link_candidates"][0]["evidence_summary"]
+        self.assertEqual(summary["freshness_policy_version"], 1)
+        self.assertTrue(summary["freshness_policy_decisions"])
+        self.assertEqual(result["freshness_policy"], policy)
+        router = next(node for node in result["nodes"] if node["id"] == "device:192.168.1.1")
+        snmp_if = next(item for item in router["provenance"] if item["object_type"] == "network-interface")
+        self.assertEqual(snmp_if["freshness_policy_source"], "snmp")
+        self.assertEqual(snmp_if["freshness_state"], "fresh")
+        self.assertTrue(router["freshness_policy_decisions"])
+        self.assertFalse(result["safety"]["network_io_performed"])
+
+    def test_source_specific_policy_validation_fails_closed(self):
+        from netopps.correlation import _DEFAULT_FRESHNESS_POLICY
+        bad = copy.deepcopy(_DEFAULT_FRESHNESS_POLICY)
+        bad["policies"]["lldp"]["ageing_max_age_seconds"] = 10
+        with self.assertRaisesRegex(CorrelationError, "thresholds"):
+            correlate_observations(self.bundle([self.lldp]), freshness_policy=bad)
+        bad = copy.deepcopy(_DEFAULT_FRESHNESS_POLICY)
+        bad["policies"].pop("cdp")
+        with self.assertRaisesRegex(CorrelationError, "exactly lldp, cdp, and snmp"):
+            correlate_observations(self.bundle([self.lldp]), freshness_policy=bad)
+        bad = copy.deepcopy(_DEFAULT_FRESHNESS_POLICY)
+        bad["policies"]["snmp"]["decay_factors"]["stale"] = float("nan")
+        with self.assertRaisesRegex(CorrelationError, "finite number"):
+            correlate_observations(self.bundle([self.lldp]), freshness_policy=bad)
+
+    def test_policy_audit_identifier_is_deterministic(self):
+        from netopps.correlation import _DEFAULT_FRESHNESS_POLICY
+        kwargs = {"reference_time": "2026-12-02T10:30:00+00:00",
+                  "freshness_policy": copy.deepcopy(_DEFAULT_FRESHNESS_POLICY)}
+        first = correlate_observations(self.bundle([self.lldp]), **kwargs)
+        second = correlate_observations(self.bundle([self.lldp]), **kwargs)
+        self.assertEqual(first["freshness_policy_id"], second["freshness_policy_id"])
+        self.assertEqual(first["link_candidates"][0]["evidence_summary"]["freshness_policy_decisions"],
+                         second["link_candidates"][0]["evidence_summary"]["freshness_policy_decisions"])
     def test_output_is_deterministic(self):
         bundle = self.bundle([
             self.lldp, self.interfaces, self.switch_identity, self.router_identity,
