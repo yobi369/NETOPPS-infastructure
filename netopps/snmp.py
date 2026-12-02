@@ -32,9 +32,15 @@ async def _snmp_get_values(
     """Perform one bounded SNMPv3 authPriv GET for the supplied OIDs."""
     try:
         from pysnmp.hlapi.v3arch.asyncio import (
-            ContextData, ObjectIdentity, ObjectType, SnmpEngine,
-            UdpTransportTarget, UsmUserData, get_cmd,
-            usmAesCfb128Protocol, usmHMACSHAAuthProtocol,
+            ContextData,
+            ObjectIdentity,
+            ObjectType,
+            SnmpEngine,
+            UdpTransportTarget,
+            UsmUserData,
+            get_cmd,
+            usmAesCfb128Protocol,
+            usmHMACSHAAuthProtocol,
         )
     except ImportError as exc:
         raise RuntimeError(
@@ -85,9 +91,15 @@ async def _snmp_walk_indexes(
     """Walk one numeric table-index column with a strict row/request bound."""
     try:
         from pysnmp.hlapi.v3arch.asyncio import (
-            ContextData, ObjectIdentity, ObjectType, SnmpEngine,
-            UdpTransportTarget, UsmUserData, next_cmd,
-            usmAesCfb128Protocol, usmHMACSHAAuthProtocol,
+            ContextData,
+            ObjectIdentity,
+            ObjectType,
+            SnmpEngine,
+            UdpTransportTarget,
+            UsmUserData,
+            next_cmd,
+            usmAesCfb128Protocol,
+            usmHMACSHAAuthProtocol,
         )
     except ImportError as exc:
         raise RuntimeError(
@@ -121,7 +133,7 @@ async def _snmp_walk_indexes(
                 raise RuntimeError(f"SNMPv3 agent returned an error at varbind {error_index}")
             if len(var_binds) != 1:
                 raise RuntimeError("SNMPv3 agent returned an invalid IF-MIB index response")
-            returned_oid, returned_value = var_binds[0]
+            returned_oid, _returned_value = var_binds[0]
             returned_text = returned_oid.prettyPrint()
             if not returned_text.startswith(column_oid + "."):
                 break
