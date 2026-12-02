@@ -273,6 +273,32 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             )
 
 
+    def test_stale_evidence_is_flagged_but_candidate_is_not_removed(self) -> None:
+        proposal = correlate_observations(
+            json.loads(BUNDLE.read_text(encoding="utf-8")),
+            reference_time="2026-12-06T10:00:00+00:00",
+        )
+        self.assertEqual(len(proposal["link_candidates"]), 1)
+        self.assertEqual(
+            proposal["link_candidates"][0]["evidence_summary"]["freshness_state"],
+            "stale",
+        )
+        with TemporaryDirectory() as temp:
+            proposal_file = Path(temp) / "stale-proposal.json"
+            proposal_file.write_text(json.dumps(proposal), encoding="utf-8")
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page()
+                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.locator("#file").set_input_files(str(proposal_file))
+                self.assertEqual(page.locator("#links article").count(), 1)
+                card_text = page.locator("#links article").first.inner_text()
+                self.assertIn("STALE", card_text)
+                self.assertIn("does not mean the link is disconnected", card_text)
+                self.assertIn("candidate-link", card_text)
+                browser.close()
+
+
 
 if __name__ == "__main__":
     unittest.main()
