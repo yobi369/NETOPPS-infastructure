@@ -1,0 +1,215 @@
+"""Tests for provenance-aware topology observation correlation."""
+
+import copy
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from netopps.correlation import CorrelationError, correlate_observations
+
+
+def observation(target, object_type, values, index=0):
+    return {
+        "schema_version": 1,
+        "source": "snmpv3",
+        "target": target,
+        "object_type": object_type,
+        "observed_at": "2026-12-02T10:00:00+00:00",
+        "confidence": "reported",
+        "verification_state": "unverified",
+        "values": values,
+        "inventory_effect": "none",
+    }
+
+
+class ObservationCorrelationTests(unittest.TestCase):
+    def setUp(self):
+        self.router_identity = observation(
+            "192.168.1.1", "network-device-system-identity",
+            {"sysName": "edge-a", "sysDescr": "Router OS", "sysObjectID": "1.3.6.1"},
+        )
+        self.switch_identity = observation(
+            "192.168.1.2", "network-device-system-identity",
+            {"sysName": "access-b", "sysDescr": "Switch OS"},
+        )
+        self.interfaces = observation(
+            "192.168.1.1", "network-interface",
+            {"interfaces": [
+                {"if_index": 7, "description": "GigabitEthernet0/1",
+                 "physical_address": "00:11:22:33:44:55",
+                 "admin_status": "1", "oper_status": "1"}
+            ]},
+        )
+        self.lldp = observation(
+            "192.168.1.1", "network-lldp-neighbor",
+            {"protocol": "lldp", "truncated": False, "neighbors": [
+                {"table_index": [10, 7, 1], "chassis_id": "00:aa:bb:cc:dd:ee",
+                 "system_name": "ACCESS-B", "port_id": "Gi0/24"}
+            ]},
+        )
+
+    def bundle(self, records):
+        return {"schema_version": 1, "observations": records}
+
+    def test_correlates_unique_reported_name_and_preserves_evidence(self):
+        result = correlate_observations(self.bundle([
+            self.lldp, self.interfaces, self.switch_identity, self.router_identity,
+        ]))
+        self.assertEqual(result["device_node_count"], 2)
+        self.assertEqual(result["candidate_link_count"], 1)
+        edge = result["link_candidates"][0]
+        self.assertEqual(
+            set(edge["endpoints"]), {"device:192.168.1.1", "device:192.168.1.2"}
+        )
+        self.assertEqual(edge["resolution"], "matched_unique_reported_name")
+        self.assertEqual(edge["verification_state"], "unverified")
+        self.assertEqual(edge["topology_effect"], "none_until_operator_review")
+        router = next(n for n in result["nodes"] if n["id"] == "device:192.168.1.1")
+        self.assertEqual(router["interfaces"][0]["description"], "GigabitEthernet0/1")
+        self.assertFalse(result["readiness"]["ready_for_authoritative_inventory"])
+        self.assertFalse(result["readiness"]["ready_for_network_topology_simulation"])
+        self.assertFalse(result["safety"]["network_io_performed"])
+
+    def test_neighbor_without_identity_match_remains_unresolved(self):
+        result = correlate_observations(self.bundle([self.lldp, self.router_identity]))
+        self.assertEqual(result["unresolved_neighbor_node_count"], 1)
+        self.assertEqual(
+            result["link_candidates"][0]["resolution"], "unresolved_no_identity_match"
+        )
+        self.assertIsNone(
+            next(n for n in result["nodes"] if n["id"].startswith("neighbor:"))["management_ip"]
+        )
+
+    def test_ambiguous_duplicate_names_do_not_merge_devices(self):
+        duplicate = observation(
+            "192.168.1.3", "network-device-system-identity",
+            {"sysName": "access-b"},
+        )
+        result = correlate_observations(
+            self.bundle([self.lldp, self.router_identity, self.switch_identity, duplicate])
+        )
+        self.assertEqual(result["link_candidates"][0]["resolution"], "unresolved_ambiguous_name")
+        self.assertEqual(result["device_node_count"], 3)
+
+    def test_mirrored_observations_are_grouped_as_one_candidate_link(self):
+        reverse = observation(
+            "192.168.1.2", "network-lldp-neighbor",
+            {"protocol": "lldp", "truncated": False, "neighbors": [
+                {"table_index": [4, 3, 1], "chassis_id": "00:11:22:33:44:55",
+                 "system_name": "edge-a", "port_id": "Gi0/1"}
+            ]},
+        )
+        result = correlate_observations(
+            self.bundle([self.lldp, reverse, self.router_identity, self.switch_identity])
+        )
+        self.assertEqual(result["candidate_link_count"], 1)
+        self.assertEqual(len(result["link_candidates"][0]["observations"]), 2)
+
+    def test_rejects_unknown_object_type_and_non_private_target(self):
+        bad = copy.deepcopy(self.router_identity)
+        bad["target"] = "8.8.8.8"
+        with self.assertRaisesRegex(CorrelationError, "RFC1918 or IPv6 ULA"):
+            correlate_observations(self.bundle([bad]))
+        bad = copy.deepcopy(self.router_identity)
+        bad["object_type"] = "network-device-config"
+        with self.assertRaisesRegex(CorrelationError, "unsupported object_type"):
+            correlate_observations(self.bundle([bad]))
+
+    def test_rejects_malformed_contract_and_non_boolean_truncation(self):
+        bad = copy.deepcopy(self.lldp)
+        bad["values"]["truncated"] = 0
+        with self.assertRaisesRegex(CorrelationError, "truncation flag"):
+            correlate_observations(self.bundle([bad]))
+        bad = copy.deepcopy(self.router_identity)
+        bad["unexpected"] = True
+        with self.assertRaisesRegex(CorrelationError, "observation contract"):
+            correlate_observations(self.bundle([bad]))
+
+    def test_output_is_deterministic(self):
+        bundle = self.bundle([
+            self.lldp, self.interfaces, self.switch_identity, self.router_identity,
+        ])
+        self.assertEqual(correlate_observations(bundle), correlate_observations(bundle))
+
+
+    def test_rejects_bad_bundle_metadata_and_observation_source(self):
+        with self.assertRaisesRegex(CorrelationError, "schema_version"):
+            correlate_observations({"schema_version": True, "observations": []})
+        with self.assertRaisesRegex(CorrelationError, "observations must be an array"):
+            correlate_observations({"schema_version": 1, "observations": {}})
+        bad = copy.deepcopy(self.router_identity)
+        bad["source"] = "tcp-discovery"
+        with self.assertRaisesRegex(CorrelationError, "not a supported SNMPv3"):
+            correlate_observations(self.bundle([bad]))
+        bad = copy.deepcopy(self.router_identity)
+        bad["inventory_effect"] = "promote"
+        with self.assertRaisesRegex(CorrelationError, "inventory effect"):
+            correlate_observations(self.bundle([bad]))
+
+    def test_rejects_invalid_interface_and_neighbor_rows(self):
+        bad_interface = observation(
+            "192.168.1.1", "network-interface", {"interfaces": [{"if_index": True}]}
+        )
+        with self.assertRaisesRegex(CorrelationError, "invalid ifIndex"):
+            correlate_observations(self.bundle([bad_interface]))
+        bad_neighbor = copy.deepcopy(self.lldp)
+        bad_neighbor["values"]["neighbors"][0]["table_index"] = [1, True, 1]
+        with self.assertRaisesRegex(CorrelationError, "invalid neighbor table index"):
+            correlate_observations(self.bundle([bad_neighbor]))
+        bad_neighbor = copy.deepcopy(self.lldp)
+        bad_neighbor["values"]["protocol"] = "cdp"
+        with self.assertRaisesRegex(CorrelationError, "does not match object_type"):
+            correlate_observations(self.bundle([bad_neighbor]))
+
+    def test_missing_neighbor_identity_is_counted_not_promoted(self):
+        missing = observation(
+            "192.168.1.1", "network-cdp-neighbor",
+            {"protocol": "cdp", "truncated": False,
+             "neighbors": [{"table_index": [7, 1], "device_id": ""}]},
+        )
+        result = correlate_observations(self.bundle([missing]))
+        self.assertEqual(result["neighbor_rows_without_identity"], 1)
+        self.assertEqual(result["candidate_link_count"], 0)
+
+    def test_self_reference_remains_a_separate_unverified_claim(self):
+        self_lldp = observation(
+            "192.168.1.1", "network-lldp-neighbor",
+            {"protocol": "lldp", "truncated": False, "neighbors": [
+                {"table_index": [1, 7, 1], "chassis_id": "same-device",
+                 "system_name": "edge-a", "port_id": "Gi0/1"}
+            ]},
+        )
+        result = correlate_observations(
+            self.bundle([self.router_identity, self_lldp])
+        )
+        self.assertEqual(result["link_candidates"][0]["resolution"], "self_reference_unresolved")
+        endpoints = set(result["link_candidates"][0]["endpoints"])
+        node_ids = {node["id"] for node in result["nodes"]}
+        self.assertTrue(endpoints.issubset(node_ids))
+
+    def test_cli_writes_json_and_rejects_duplicate_keys(self):
+        from netopps.correlation import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "observations.json"
+            source.write_text(json.dumps(self.bundle([self.router_identity])), encoding="utf-8")
+            output = io.StringIO()
+            with patch.object(sys, "argv", ["netopps-correlate", str(source)]), redirect_stdout(output):
+                self.assertEqual(main(), 0)
+            self.assertEqual(json.loads(output.getvalue())["device_node_count"], 1)
+
+            source.write_text('{"schema_version":1,"schema_version":1,"observations":[]}', encoding="utf-8")
+            with (
+                patch.object(sys, "argv", ["netopps-correlate", str(source)]),
+                self.assertRaises(SystemExit),
+            ):
+                main()
+
+
+if __name__ == "__main__":
+    unittest.main()

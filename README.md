@@ -104,7 +104,7 @@ netopps-discover --scope 192.168.10.0/29 --allow-network
 
 ## Read-only SNMPv3 identity collection
 
-The optional `netopps-snmp-identity` command performs a single-target SNMPv3 authPriv GET for standard system identity fields. It requires explicit authorization acknowledgement, a private numeric target, and credentials supplied through environment variables. Results are versioned, provenance-aware, and remain unverified until an operator reviews them; they are never automatically added to authoritative inventory. Interface and LLDP/CDP collection are follow-on increments. See [Read-only SNMPv3 Collection](docs/SNMPV3-READONLY-COLLECTION.md).
+The optional `netopps-snmp-identity` command performs a single-target SNMPv3 authPriv GET for standard system identity fields. It requires explicit authorization acknowledgement, a private numeric target, and credentials supplied through environment variables. Results are versioned, provenance-aware, and remain unverified until an operator reviews them; they are never automatically added to authoritative inventory. IF-MIB and LLDP/CDP collection provide additional unverified observations. The `netopps-correlate` command combines saved SNMPv3 identity, interface, and neighbour observations into reviewable topology candidates; it does not create authoritative inventory or simulation links. See [Read-only SNMPv3 Collection](docs/SNMPV3-READONLY-COLLECTION.md) and [Observation Correlation](docs/OBSERVATION-CORRELATION.md).
 
 ## Inventory contract
 
