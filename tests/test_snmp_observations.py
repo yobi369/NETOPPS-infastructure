@@ -46,8 +46,8 @@ class SnmpCollectionTests(unittest.IsolatedAsyncioTestCase):
         }
         env = {
             "NETOPPS_SNMP_USERNAME": "reader",
-            "NETOPPS_SNMP_" + "AUTH_KEY": "x",
-            "NETOPPS_SNMP_" + "PRIVACY_KEY": "y",
+            "NETOPPS_SNMP_" + "AUTH_KEY": "a" * 16,
+            "NETOPPS_SNMP_" + "PRIVACY_KEY": "b" * 16,
         }
         with (
             patch.dict(os.environ, env),
@@ -58,8 +58,8 @@ class SnmpCollectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["values"]["sysName"], "edge-01")
         self.assertEqual(report["verification_state"], "unverified")
         self.assertEqual(report["inventory_effect"], "none")
-        self.assertNotIn("x", str(report))
-        self.assertNotIn("y", str(report))
+        self.assertNotIn("a" * 16, str(report))
+        self.assertNotIn("b" * 16, str(report))
 
     async def test_requires_credentials_from_environment(self):
         with (
@@ -70,7 +70,7 @@ class SnmpCollectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejects_public_target_before_network_request(self):
         with patch("netopps.snmp._snmp_get", new=AsyncMock()) as request:
-            with self.assertRaisesRegex(ValueError, "private"):
+            with self.assertRaisesRegex(ValueError, "RFC1918 or IPv6 ULA"):
                 await collect_system_identity("8.8.8.8")
             request.assert_not_awaited()
 
