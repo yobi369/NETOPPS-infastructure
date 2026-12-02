@@ -221,11 +221,19 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 for checkbox in page.locator("#nodes label.checkline input").all():
                     checkbox.check()
                 for card in page.locator("#unresolved article").all():
+                    reported = card.locator("p").first.inner_text()
+                    identity = reported.split(": ", 1)[-1].strip().casefold()
                     selector = card.locator("select")
                     options = selector.locator("option").all_text_contents()
-                    available = [option for option in options if option.strip()]
-                    if len(available) == 1:
-                        selector.select_option(label=available[0])
+                    matching = next(
+                        (option for option in options if identity and identity in option.casefold()),
+                        None,
+                    )
+                    if matching is None:
+                        available = [option for option in options if option.strip()]
+                        self.assertTrue(available, "Expected a candidate device to map the unresolved claim")
+                        matching = available[0]
+                    selector.select_option(label=matching)
                 link = page.locator("#links article").first
                 fields = link.locator(".rowfields input")
                 for field, value in zip(
