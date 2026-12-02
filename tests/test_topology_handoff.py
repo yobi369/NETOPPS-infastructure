@@ -116,9 +116,11 @@ class TopologyHandoffTests(unittest.TestCase):
         cases.append((invalid_enabled, "enabled"))
 
         for document, message in cases:
-            with self.subTest(message=message, document=document):
-                with self.assertRaisesRegex(TopologyError, message):
-                    NetworkTopology.from_dict(document)
+            with (
+                self.subTest(message=message, document=document),
+                self.assertRaisesRegex(TopologyError, message),
+            ):
+                NetworkTopology.from_dict(document)
 
     def test_missing_and_malformed_node_and_link_arrays_are_rejected(self):
         for document in (
@@ -128,9 +130,8 @@ class TopologyHandoffTests(unittest.TestCase):
             {"schema_version": 1, "nodes": [{"id": "  "}], "links": []},
             {"schema_version": 1, "nodes": [{"id": "n", "role": 7}], "links": []},
         ):
-            with self.subTest(document=document):
-                with self.assertRaises(TopologyError):
-                    NetworkTopology.from_dict(document)
+            with self.subTest(document=document), self.assertRaises(TopologyError):
+                NetworkTopology.from_dict(document)
 
 
 if __name__ == "__main__":
