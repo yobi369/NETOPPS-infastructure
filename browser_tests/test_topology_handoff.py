@@ -1,0 +1,110 @@
+"""Real Chromium coverage for the local topology review and simulation handoff."""
+
+from __future__ import annotations
+
+import json
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import sync_playwright
+
+from netopps.correlation import correlate_observations
+from netopps.topology import NetworkTopology
+
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLE = ROOT / "examples" / "observation-bundle-synthetic.json"
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+class TopologyBrowserHandoffTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        handler = partial(QuietHandler, directory=str(ROOT))
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+
+    def test_review_exports_simulation_topology_and_audit(self) -> None:
+        proposal = correlate_observations(json.loads(BUNDLE.read_text(encoding="utf-8")))
+        self.assertEqual(len(proposal["link_candidates"]), 1)
+        with TemporaryDirectory() as temp:
+            proposal_file = Path(temp) / "proposal.json"
+            topology_file = Path(temp) / "topology.json"
+            audit_file = Path(temp) / "audit.json"
+            proposal_file.write_text(json.dumps(proposal), encoding="utf-8")
+            requests: list[str] = []
+
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page(accept_downloads=True)
+                page.on("request", lambda request: requests.append(request.url))
+                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.locator("#file").set_input_files(str(proposal_file))
+                self.assertTrue(page.locator("#workspace").is_visible())
+
+                page.locator("#reviewer").fill("NETOPPS Browser Test Reviewer")
+                page.locator("#authref").fill("TEST-CHANGE-2026-001")
+                page.locator("#attest").check()
+                cards = page.locator("#nodes article")
+                self.assertEqual(cards.count(), 2)
+                for index in range(cards.count()):
+                    cards.nth(index).locator('input[type="checkbox"]').check()
+
+                link = page.locator("#links article").first
+                fields = link.locator(".rowfields input")
+                self.assertEqual(fields.count(), 4)
+                for field, value in zip(
+                    [fields.nth(i) for i in range(4)],
+                    ["GigabitEthernet0/1", "GigabitEthernet0/3", "1.25", "1000"],
+                ):
+                    field.fill(value)
+                approve = link.get_by_role("button", name="Approve connection")
+                self.assertTrue(approve.is_enabled())
+                approve.click()
+                self.assertTrue(page.locator("#exportTopology").is_enabled())
+                self.assertTrue(page.locator("#exportAudit").is_enabled())
+
+                with page.expect_download() as download:
+                    page.locator("#exportTopology").click()
+                download.value.save_as(str(topology_file))
+                with page.expect_download() as download:
+                    page.locator("#exportAudit").click()
+                download.value.save_as(str(audit_file))
+                browser.close()
+
+            self.assertTrue(requests)
+            self.assertTrue(all(url.startswith(self.base_url) for url in requests))
+            topology_data = json.loads(topology_file.read_text(encoding="utf-8"))
+            topology = NetworkTopology.from_dict(topology_data)
+            self.assertEqual(len(topology.node_ids), 2)
+            self.assertEqual(len(topology.link_ids), 1)
+            route = topology.shortest_path(*topology.node_ids)
+            self.assertIsNotNone(route)
+            self.assertEqual(route["links"], list(topology.link_ids))
+
+            audit = json.loads(audit_file.read_text(encoding="utf-8"))
+            self.assertEqual(audit["artifact_type"], "netopps-topology-review-audit")
+            self.assertEqual(audit["reviewer"], "NETOPPS Browser Test Reviewer")
+            self.assertEqual(audit["authority_reference"], "TEST-CHANGE-2026-001")
+            self.assertTrue(audit["attestation_recorded"])
+            self.assertEqual(len(audit["review_events"]), 1)
+            self.assertEqual(audit["review_events"][0]["decision"], "approved")
+
+
+if __name__ == "__main__":
+    unittest.main()
