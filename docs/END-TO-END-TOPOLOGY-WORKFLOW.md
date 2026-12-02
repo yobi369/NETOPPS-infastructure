@@ -55,3 +55,16 @@ The handoff test correlates the synthetic observation bundle, verifies the propo
 ## Synthetic fixture warning
 
 `examples/synthetic-reviewed-topology.json` uses illustrative values (1.25 ms and 1000 Mbps) solely to exercise the software contract. They are not measurements, recommended production settings, or evidence of a real link. Do not reuse them for a real environment.
+
+
+## Deployed explorer regression check
+
+The Chromium handoff suite normally serves the checked-out explorer locally, keeping pull-request CI deterministic and independent of Vercel availability. To exercise the deployed static explorer with the same sanitized fixture and review/export assertions, run the **CI** workflow manually with the `topology_url` input set to:
+
+```text
+https://netopps.vercel.app/topology/
+```
+
+The browser test accepts only that HTTPS origin and the `/topology/` path when a deployed URL is supplied. It loads the synthetic observation bundle from the checked-out repository, performs the review in the browser, downloads topology and audit JSON, and validates the topology with `NetworkTopology.from_dict`. The deployed check does not upload fixture data or make changes to the deployment. Normal pull-request CI continues to use the local static explorer.
+
+A successful deployed check demonstrates that the deployed browser artifact supports the tested synthetic handoff. It does not validate real devices, authenticate the reviewer, or establish operational approval.
