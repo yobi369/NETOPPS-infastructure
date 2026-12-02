@@ -1,0 +1,308 @@
+"""Correlate independent network observations into reviewable topology candidates.
+
+This module does not promote reported neighbours into verified devices or links.
+It produces an evidence-linked graph proposal, not a NetworkTopology model.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import ipaddress
+import json
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+_MAX_INPUT_BYTES = 5 * 1024 * 1024
+_MAX_OBSERVATIONS = 10_000
+_MAX_NEIGHBORS = 128 * _MAX_OBSERVATIONS
+
+
+class CorrelationError(ValueError):
+    """Raised when an observation bundle is malformed or ambiguous."""
+
+
+def _private_target(value: Any) -> str:
+    if not isinstance(value, str):
+        raise CorrelationError("observation target must be a numeric private IP")
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError as exc:
+        raise CorrelationError("observation target must be a numeric private IP") from exc
+    if address.is_private is False or address.is_loopback or address.is_link_local or address.is_multicast:
+        raise CorrelationError("observation target must be a usable private management IP")
+    if isinstance(address, ipaddress.IPv4Address):
+        allowed = any(address in ipaddress.ip_network(cidr) for cidr in (
+            "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"
+        ))
+    else:
+        allowed = address in ipaddress.ip_network("fc00::/7")
+    if not allowed:
+        raise CorrelationError("observation target must be within RFC1918 or IPv6 ULA space")
+    return str(address)
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _stable_remote_id(protocol: str, identity: str) -> str:
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
+    return f"neighbor:{protocol}:{digest}"
+
+
+def correlate_observations(document: Any) -> dict[str, Any]:
+    """Build a deterministic evidence-linked topology proposal from SNMP observations.
+
+    Supported object types are system identity, IF-MIB interface, and LLDP/CDP
+    neighbour observations. A device is matched across observations only by an
+    exact, unique case-insensitive sysName/device-ID match. Ambiguous matches
+    remain separate and unresolved.
+    """
+    if not isinstance(document, dict) or set(document) != {"schema_version", "observations"}:
+        raise CorrelationError("bundle must contain only schema_version and observations")
+    if isinstance(document.get("schema_version"), bool) or document.get("schema_version") != 1:
+        raise CorrelationError("schema_version must be the integer 1")
+    observations = document.get("observations")
+    if not isinstance(observations, list):
+        raise CorrelationError("observations must be an array")
+    if len(observations) > _MAX_OBSERVATIONS:
+        raise CorrelationError(f"observation bundle exceeds {_MAX_OBSERVATIONS} records")
+
+    devices: dict[str, dict[str, Any]] = {}
+    identity_targets: dict[str, set[str]] = defaultdict(set)
+    evidence_count = 0
+    neighbor_count = 0
+    rejected_count = 0
+
+    for index, observation in enumerate(observations):
+        if not isinstance(observation, dict):
+            raise CorrelationError(f"observations[{index}] must be an object")
+        required = {"schema_version", "source", "target", "object_type", "observed_at",
+                    "confidence", "verification_state", "values", "inventory_effect"}
+        if set(observation) != required:
+            raise CorrelationError(f"observations[{index}] does not match the observation contract")
+        if observation["schema_version"] != 1 or observation["source"] != "snmpv3":
+            raise CorrelationError(f"observations[{index}] is not a supported SNMPv3 observation")
+        if observation["inventory_effect"] != "none":
+            raise CorrelationError(f"observations[{index}] attempts an unsupported inventory effect")
+        target = _private_target(observation["target"])
+        object_type = observation["object_type"]
+        values = observation["values"]
+        if not isinstance(object_type, str) or not isinstance(values, dict):
+            raise CorrelationError(f"observations[{index}] has invalid object_type or values")
+        device = devices.setdefault(target, {
+            "id": f"device:{target}",
+            "management_ip": target,
+            "reported_names": [],
+            "system_identity": [],
+            "interfaces": {},
+            "observation_refs": [],
+            "identity_state": "unverified",
+        })
+        device["observation_refs"].append(index)
+        evidence_count += 1
+
+        if object_type == "network-device-system-identity":
+            name = _text(values.get("sysName"))
+            identity_record = {key: values.get(key) for key in ("sysName", "sysDescr", "sysObjectID", "sysUpTime") if key in values}
+            device["system_identity"].append(identity_record)
+            if name:
+                device["reported_names"].append(name)
+                identity_targets[name.casefold()].add(target)
+        elif object_type == "network-interface":
+            rows = values.get("interfaces")
+            if not isinstance(rows, list) or len(rows) > 64:
+                raise CorrelationError(f"observations[{index}] contains an invalid interface list")
+            for row in rows:
+                if not isinstance(row, dict):
+                    raise CorrelationError(f"observations[{index}] contains an invalid interface row")
+                if_index = row.get("if_index")
+                if isinstance(if_index, bool) or not isinstance(if_index, int) or if_index < 1:
+                    raise CorrelationError(f"observations[{index}] contains an invalid ifIndex")
+                device["interfaces"][str(if_index)] = {
+                    "if_index": if_index,
+                    "description": _text(row.get("description")),
+                    "physical_address": _text(row.get("physical_address")),
+                    "admin_status": _text(row.get("admin_status")),
+                    "oper_status": _text(row.get("oper_status")),
+                }
+        elif object_type in {"network-lldp-neighbor", "network-cdp-neighbor"}:
+            protocol = "lldp" if object_type.endswith("lldp-neighbor") else "cdp"
+            if values.get("protocol") != protocol:
+                raise CorrelationError(f"observations[{index}] protocol does not match object_type")
+            rows = values.get("neighbors")
+            if not isinstance(rows, list) or len(rows) > 128:
+                raise CorrelationError(f"observations[{index}] contains an invalid neighbor list")
+            if values.get("truncated") not in {True, False}:
+                raise CorrelationError(f"observations[{index}] has an invalid truncation flag")
+            for row_number, row in enumerate(rows):
+                if not isinstance(row, dict):
+                    raise CorrelationError(f"observations[{index}] contains an invalid neighbor row")
+                table_index = row.get("table_index")
+                expected_parts = 3 if protocol == "lldp" else 2
+                if (not isinstance(table_index, list) or len(table_index) != expected_parts
+                        or any(isinstance(part, bool) or not isinstance(part, int) or part < 0 for part in table_index)):
+                    raise CorrelationError(f"observations[{index}] contains an invalid neighbor table index")
+                identity_field = "chassis_id" if protocol == "lldp" else "device_id"
+                identity = _text(row.get(identity_field))
+                remote_name = _text(row.get("system_name")) if protocol == "lldp" else identity
+                if not identity:
+                    rejected_count += 1
+                    continue
+                local_if_index = table_index[1] if protocol == "lldp" else table_index[0]
+                local_interface = device["interfaces"].get(str(local_if_index), {})
+                neighbor_count += 1
+                device.setdefault("_neighbor_candidates", []).append({
+                    "protocol": protocol,
+                    "identity": identity,
+                    "identity_type": "chassis_id" if protocol == "lldp" else "cdp_device_id",
+                    "reported_name": remote_name,
+                    "local_if_index": local_if_index,
+                    "local_interface": local_interface.get("description", ""),
+                    "remote_port": _text(row.get("port_id")) if protocol == "lldp" else _text(row.get("device_port")),
+                    "evidence_ref": {"observation_index": index, "row_index": row_number,
+                                     "table_index": table_index},
+                })
+        else:
+            raise CorrelationError(f"observations[{index}] has unsupported object_type")
+
+    nodes: dict[str, dict[str, Any]] = {}
+    for target, device in devices.items():
+        names = sorted(set(device["reported_names"]), key=str.casefold)
+        device["reported_names"] = names
+        device["interfaces"] = [device["interfaces"][key] for key in sorted(device["interfaces"], key=int)]
+        device["system_identity_count"] = len(device["system_identity"])
+        nodes[device["id"]] = {
+            "id": device["id"], "management_ip": target, "reported_names": names,
+            "identity_state": "unverified", "evidence_refs": sorted(set(device["observation_refs"])),
+            "interfaces": device["interfaces"],
+        }
+
+    edge_groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    unresolved: list[dict[str, Any]] = []
+    for target in sorted(devices):
+        device = devices[target]
+        local_id = device["id"]
+        for candidate in device.get("_neighbor_candidates", []):
+            name_key = candidate["reported_name"].casefold()
+            matches = identity_targets.get(name_key, set()) if name_key else set()
+            if len(matches) == 1 and next(iter(matches)) != target:
+                remote_id = f"device:{next(iter(matches))}"
+                resolution = "matched_unique_reported_name"
+                remote_identity = candidate["identity"]
+            else:
+                remote_id = _stable_remote_id(candidate["protocol"], candidate["identity"])
+                resolution = "unresolved_ambiguous_name" if len(matches) > 1 else "unresolved_no_identity_match"
+                remote_identity = candidate["identity"]
+                if remote_id not in nodes:
+                    nodes[remote_id] = {
+                        "id": remote_id, "management_ip": None,
+                        "reported_names": [candidate["reported_name"]] if candidate["reported_name"] else [],
+                        "reported_identity": remote_identity,
+                        "identity_type": candidate["identity_type"],
+                        "identity_state": "unverified_neighbor_claim",
+                        "evidence_refs": [],
+                    }
+            if remote_id == local_id:
+                resolution = "self_reference_unresolved"
+                remote_id = _stable_remote_id(candidate["protocol"], candidate["identity"])
+            endpoint_ids = tuple(sorted((local_id, remote_id)))
+            local_port = candidate["local_interface"] or f"ifIndex:{candidate['local_if_index']}"
+            remote_port = candidate["remote_port"]
+            key = (candidate["protocol"], endpoint_ids[0], endpoint_ids[1],
+                   "|".join(sorted((local_port, remote_port))))
+            group = edge_groups.setdefault(key, {
+                "id": f"candidate-link:{len(edge_groups) + 1:05d}",
+                "protocols": [], "endpoints": list(endpoint_ids),
+                "observations": [], "resolution": resolution,
+                "confidence": "reported", "verification_state": "unverified",
+                "topology_effect": "none_until_operator_review",
+            })
+            if candidate["protocol"] not in group["protocols"]:
+                group["protocols"].append(candidate["protocol"])
+            group["observations"].append({
+                "local_device_id": local_id,
+                "local_interface": local_port,
+                "remote_port": remote_port,
+                **candidate["evidence_ref"],
+            })
+            if group["resolution"] != resolution:
+                group["resolution"] = "mixed_resolution_requires_review"
+
+    link_candidates = sorted(edge_groups.values(), key=lambda item: item["id"])
+    for candidate in link_candidates:
+        candidate["protocols"].sort()
+        candidate["observations"].sort(
+            key=lambda item: (item["observation_index"], item["row_index"])
+        )
+    for node in nodes.values():
+        node["evidence_refs"] = sorted(set(node.get("evidence_refs", [])))
+
+    return {
+        "schema_version": 1,
+        "mode": "observation-correlation-proposal",
+        "source_observation_count": evidence_count,
+        "device_node_count": sum(1 for node in nodes.values() if node["management_ip"]),
+        "unresolved_neighbor_node_count": sum(1 for node in nodes.values() if not node["management_ip"]),
+        "neighbor_row_count": neighbor_count,
+        "neighbor_rows_without_identity": rejected_count,
+        "candidate_link_count": len(link_candidates),
+        "nodes": [nodes[key] for key in sorted(nodes)],
+        "link_candidates": link_candidates,
+        "readiness": {
+            "ready_for_authoritative_inventory": False,
+            "ready_for_network_topology_simulation": False,
+            "reason": "Neighbour claims remain unverified; link latency and capacity are not measured by these observations.",
+            "required_review": [
+                "Resolve each remote identity against an institution-approved inventory or independent evidence.",
+                "Confirm both link endpoints and local/remote interface identifiers.",
+                "Measure or obtain approved latency and capacity values before creating simulation links.",
+                "Record reviewer, evidence source, timestamp, and approval outside this proposal.",
+            ],
+        },
+        "safety": {
+            "network_io_performed": False,
+            "device_configuration_changed": False,
+            "inventory_mutated": False,
+        },
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="netopps-correlate",
+        description="Correlate saved SNMPv3 observations into reviewable, unverified topology candidates.",
+    )
+    parser.add_argument("file", type=Path, help="JSON bundle with schema_version 1 and observations array")
+    parser.add_argument("--output", type=Path, help="optional JSON output path")
+    args = parser.parse_args()
+    try:
+        with args.file.open("rb") as handle:
+            raw = handle.read(_MAX_INPUT_BYTES + 1)
+        if len(raw) > _MAX_INPUT_BYTES:
+            raise CorrelationError(f"input exceeds {_MAX_INPUT_BYTES}-byte safety limit")
+        document = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+        report = correlate_observations(document)
+        rendered = json.dumps(report, indent=2, allow_nan=False) + "\n"
+        if args.output:
+            args.output.write_text(rendered, encoding="utf-8")
+        else:
+            sys.stdout.write(rendered)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, CorrelationError) as exc:
+        parser.error(str(exc))
+    return 0
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CorrelationError(f"duplicate JSON object key: {key!r}")
+        result[key] = value
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
