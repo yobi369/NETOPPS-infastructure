@@ -125,8 +125,6 @@ async def _snmp_walk_indexes(
             returned_text = returned_oid.prettyPrint()
             if not returned_text.startswith(column_oid + "."):
                 break
-            if returned_text <= cursor:
-                raise RuntimeError("SNMPv3 agent returned a non-increasing IF-MIB index")
             suffix = returned_text[len(column_oid) + 1:]
             if not suffix.isdigit():
                 raise RuntimeError("SNMPv3 agent returned a non-numeric IF-MIB index")
