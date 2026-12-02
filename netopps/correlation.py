@@ -273,6 +273,17 @@ def correlate_observations(document: Any) -> dict[str, Any]:
             "latest_observed_at": max(item["observed_at"] for item in candidate["observations"]),
             "earliest_observed_at": min(item["observed_at"] for item in candidate["observations"]),
             "reported_only": all(item["confidence"] == "reported" and item["verification_state"] == "unverified" for item in candidate["observations"]),
+            "confidence_assessment": (
+                "moderate" if candidate["resolution"] == "matched_unique_reported_name"
+                and len(candidate["observations"]) >= 2 else "low"
+            ),
+            "confidence_basis": (
+                ["unique reported-name match", "multiple timestamped neighbour observations"]
+                if candidate["resolution"] == "matched_unique_reported_name"
+                and len(candidate["observations"]) >= 2
+                else ["identity unresolved or only one neighbour observation"]
+            ),
+            "not_verified": True,
         }
         candidate["observations"].sort(
             key=lambda item: (item["observation_index"], item["row_index"])
