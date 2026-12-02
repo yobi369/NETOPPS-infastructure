@@ -109,6 +109,12 @@ class ObservationCorrelationTests(unittest.TestCase):
         )
         self.assertEqual(result["candidate_link_count"], 1)
         self.assertEqual(len(result["link_candidates"][0]["observations"]), 2)
+        assessment = result["link_candidates"][0]["evidence_summary"]
+        self.assertEqual(assessment["confidence_assessment"], "moderate")
+        self.assertTrue(assessment["not_verified"])
+        self.assertEqual(assessment["confidence_basis"], [
+            "unique reported-name match", "multiple timestamped neighbour observations"
+        ])
 
     def test_rejects_unknown_object_type_and_non_private_target(self):
         bad = copy.deepcopy(self.router_identity)
