@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import unittest
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -19,6 +21,50 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "examples" / "observation-bundle-synthetic.json"
 
 
+def _resolve_topology_url(deployed_url: str, local_base_url: str) -> tuple[str, tuple[str, str, int]]:
+    """Resolve only the canonical deployed explorer URL or the local test URL."""
+    if not deployed_url:
+        parsed = urlsplit(local_base_url)
+        port = parsed.port
+        if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or port is None:
+            raise ValueError("Local topology test URL must use the loopback HTTP server")
+        return local_base_url + "/showcase/topology/", ("http", "127.0.0.1", port)
+
+    try:
+        parsed = urlsplit(deployed_url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("NETOPPS_TOPOLOGY_URL is not a valid URL") from exc
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc not in {"netopps.vercel.app", "netopps.vercel.app:443"}
+        or parsed.hostname != "netopps.vercel.app"
+        or port not in (None, 443)
+        or parsed.path not in {"/topology", "/topology/"}
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "NETOPPS_TOPOLOGY_URL must be "
+            "https://netopps.vercel.app/topology/ (no alternate host, port, path, query or fragment)"
+        )
+    return "https://netopps.vercel.app/topology/", ("https", "netopps.vercel.app", 443)
+
+
+def _request_origin(url: str) -> tuple[str, str, int] | None:
+    """Return a normalized HTTP(S) origin; reject opaque or malformed URLs."""
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return None
+    return (parsed.scheme, parsed.hostname.lower(), port if port is not None else (443 if parsed.scheme == "https" else 80))
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -27,17 +73,65 @@ class QuietHandler(SimpleHTTPRequestHandler):
 class TopologyBrowserHandoffTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        handler = partial(QuietHandler, directory=str(ROOT))
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
-        cls.thread.start()
-        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+        deployed_url = os.environ.get("NETOPPS_TOPOLOGY_URL", "").strip()
+        if deployed_url:
+            cls.server = None
+            cls.thread = None
+            cls.topology_url, cls.expected_origin = _resolve_topology_url(deployed_url, "")
+        else:
+            handler = partial(QuietHandler, directory=str(ROOT))
+            cls.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+            cls.thread.start()
+            cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+            cls.topology_url, cls.expected_origin = _resolve_topology_url("", cls.base_url)
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.server.shutdown()
-        cls.server.server_close()
-        cls.thread.join(timeout=5)
+        if cls.server is not None:
+            cls.server.shutdown()
+            cls.server.server_close()
+            cls.thread.join(timeout=5)
+
+    def assert_requests_same_origin(self, requests: list[str]) -> None:
+        self.assertTrue(requests, "Expected the browser to make at least one request")
+        for request_url in requests:
+            self.assertEqual(
+                _request_origin(request_url),
+                self.expected_origin,
+                f"Unexpected cross-origin or opaque browser request: {request_url}",
+            )
+
+    def test_deployed_url_validation_rejects_origin_confusion(self) -> None:
+        url, origin = _resolve_topology_url(
+            "https://netopps.vercel.app/topology/", ""
+        )
+        self.assertEqual(url, "https://netopps.vercel.app/topology/")
+        self.assertEqual(origin, ("https", "netopps.vercel.app", 443))
+        invalid_urls = [
+            "http://netopps.vercel.app/topology/",
+            "https://netopps.vercel.app.attacker.example/topology/",
+            "https://netopps.vercel.app@attacker.example/topology/",
+            "https://netopps.vercel.app:444/topology/",
+            "https://netopps.vercel.app/admin/",
+            "https://netopps.vercel.app/topology/../admin",
+            "https://netopps.vercel.app/topology/?next=https://attacker.example",
+            "https://netopps.vercel.app/topology/#fragment",
+        ]
+        for candidate in invalid_urls:
+            with self.subTest(candidate=candidate):
+                with self.assertRaises(ValueError):
+                    _resolve_topology_url(candidate, "")
+        for lookalike in (
+            "https://netopps.vercel.app.attacker.example/path",
+            "https://netopps.vercel.app:0/path",
+            "https://netopps.vercel.app:444/path",
+        ):
+            with self.subTest(lookalike=lookalike):
+                self.assertNotEqual(
+                    _request_origin(lookalike),
+                    ("https", "netopps.vercel.app", 443),
+                )
 
     def test_review_exports_simulation_topology_and_audit(self) -> None:
         proposal = correlate_observations(json.loads(BUNDLE.read_text(encoding="utf-8")))
@@ -58,7 +152,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 browser = p.chromium.launch()
                 page = browser.new_page(accept_downloads=True)
                 page.on("request", lambda request: requests.append(request.url))
-                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.goto(self.topology_url, wait_until="networkidle")
                 page.locator("#file").set_input_files(str(proposal_file))
                 self.assertTrue(page.locator("#workspace").is_visible())
 
@@ -141,8 +235,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 download.value.save_as(str(audit_file))
                 browser.close()
 
-            self.assertTrue(requests)
-            self.assertTrue(all(url.startswith(self.base_url) for url in requests))
+            self.assert_requests_same_origin(requests)
             topology_data = json.loads(topology_file.read_text(encoding="utf-8"))
             topology = NetworkTopology.from_dict(topology_data)
             self.assertEqual(len(topology.node_ids), 2)
@@ -210,10 +303,12 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             proposal_file = Path(temp) / "proposal.json"
             audit_file = Path(temp) / "audit.json"
             proposal_file.write_text(json.dumps(proposal), encoding="utf-8")
+            requests: list[str] = []
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 page = browser.new_page(accept_downloads=True)
-                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.on("request", lambda request: requests.append(request.url))
+                page.goto(self.topology_url, wait_until="networkidle")
                 page.locator("#file").set_input_files(str(proposal_file))
                 page.locator("#reviewer").fill("Conflict Review Tester")
                 page.locator("#authref").fill("TEST-CONFLICT-001")
@@ -261,6 +356,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                     page.locator("#exportAudit").click()
                 download.value.save_as(str(audit_file))
                 browser.close()
+            self.assert_requests_same_origin(requests)
             audit = json.loads(audit_file.read_text(encoding="utf-8"))
             self.assertIn(conflict_id, audit["conflict_resolutions"])
             self.assertEqual(
@@ -286,10 +382,12 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             proposal_file = Path(temp) / "stale-proposal.json"
             proposal_file.write_text(json.dumps(proposal), encoding="utf-8")
+            requests: list[str] = []
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 page = browser.new_page()
-                page.goto(self.base_url + "/showcase/topology/", wait_until="networkidle")
+                page.on("request", lambda request: requests.append(request.url))
+                page.goto(self.topology_url, wait_until="networkidle")
                 page.locator("#file").set_input_files(str(proposal_file))
                 self.assertEqual(page.locator("#links article").count(), 1)
                 card_text = page.locator("#links article").first.inner_text()
@@ -297,6 +395,7 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
                 self.assertIn("does not mean the link is disconnected", card_text)
                 self.assertIn("candidate-link", card_text)
                 browser.close()
+            self.assert_requests_same_origin(requests)
 
 
 

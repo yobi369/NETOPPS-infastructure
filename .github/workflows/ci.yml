@@ -5,6 +5,12 @@ on:
     branches: [main, "feat/**", "fix/**", "test/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      topology_url:
+        description: "Deployed topology explorer URL (netopps.vercel.app only)"
+        required: false
+        default: "https://netopps.vercel.app/topology/"
+        type: string
 
 permissions:
   contents: read
@@ -87,4 +93,6 @@ jobs:
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
       - name: Run browser-level topology handoff test
+        env:
+          NETOPPS_TOPOLOGY_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.topology_url || '' }}
         run: python -m unittest discover -s browser_tests -p "test_*.py" -v
