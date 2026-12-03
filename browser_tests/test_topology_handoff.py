@@ -62,7 +62,7 @@ def _request_origin(url: str) -> tuple[str, str, int] | None:
         return None
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         return None
-    return (parsed.scheme, parsed.hostname.lower(), port or (443 if parsed.scheme == "https" else 80))
+    return (parsed.scheme, parsed.hostname.lower(), port if port is not None else (443 if parsed.scheme == "https" else 80))
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -122,10 +122,16 @@ class TopologyBrowserHandoffTests(unittest.TestCase):
             with self.subTest(candidate=candidate):
                 with self.assertRaises(ValueError):
                     _resolve_topology_url(candidate, "")
-        self.assertNotEqual(
-            _request_origin("https://netopps.vercel.app.attacker.example/path"),
-            ("https", "netopps.vercel.app", 443),
-        )
+        for lookalike in (
+            "https://netopps.vercel.app.attacker.example/path",
+            "https://netopps.vercel.app:0/path",
+            "https://netopps.vercel.app:444/path",
+        ):
+            with self.subTest(lookalike=lookalike):
+                self.assertNotEqual(
+                    _request_origin(lookalike),
+                    ("https", "netopps.vercel.app", 443),
+                )
 
     def test_review_exports_simulation_topology_and_audit(self) -> None:
         proposal = correlate_observations(json.loads(BUNDLE.read_text(encoding="utf-8")))
