@@ -22,7 +22,7 @@ classifiers = [
   "Topic :: System :: Networking",
 ]
 
-dependencies = ["cryptography>=50,<51"]
+dependencies = ["cryptography>=50,<52"]
 
 [project.optional-dependencies]
 snmp = ["pysnmp>=7.1,<8"]
